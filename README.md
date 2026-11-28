@@ -8,6 +8,14 @@ Not financial advice.
     python run_experiment.py     # results for all stocks in the terminal
     streamlit run app.py         # dashboard
 
+## App features
+- **Stock plan:** price plan, AI Market Brain (reasons, risks, influential indicators), Health Score out of 100, news sentiment
+- **Analyse:** compare 2-3 stocks, unusual activity detector, what-if market simulator
+- **Portfolio:** real buys tracker and virtual (paper) portfolio with risk measures
+- **Accuracy tracker:** predictions are saved after the close and checked after the next trading day
+
+The Health Score is the platform's own analytical score. Sentiment is a keyword-based estimate. Neither is advice.
+
 ## Method
 - Data: yfinance (2015 onward), stock + Nifty 50 (^NSEI)
 - Features: 1/5/20-day returns, SMA gaps, RSI, MACD, Bollinger %B, volume change, 20-day volatility, Nifty return

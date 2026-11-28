@@ -1,3 +1,5 @@
+import re
+
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -5,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import auth
+import features
 import market
 import portfolio
 import ui
@@ -57,8 +60,13 @@ def login_page():
     ui.footer()
 
 
+# The login screen lives in its own slot, so it can be wiped the moment someone logs in. Otherwise Streamlit
+# leaves the old screen visible underneath until the new page has finished loading.
+screen = st.empty()
 if "user" not in st.session_state:
-    login_page()
+    with screen.container():
+        login_page()
+    st.session_state.just_logged_in = True
     st.stop()
 USER = st.session_state.user
 
@@ -194,8 +202,8 @@ def page_home():
     with l:
         ui.section("Nifty 50 – last year")
         h = mo["history"]
-        fig = go.Figure(go.Scatter(x=h.index, y=h.values, line=dict(color="#2dd4bf", width=2), fill="tozeroy",
-                                   fillcolor="rgba(45,212,191,.08)"))
+        fig = go.Figure(go.Scatter(x=h.index, y=h.values, line=dict(color="#e9c77b", width=2), fill="tozeroy",
+                                   fillcolor="rgba(233,199,123,.09)"))
         fig.update_yaxes(range=[h.min() * 0.97, h.max() * 1.02])
         st.plotly_chart(ui.style_fig(fig), width="stretch")
     with r:
@@ -209,14 +217,12 @@ def page_home():
         st.plotly_chart(ui.style_fig(fig), width="stretch")
 
     g, lo = st.columns(2, gap="large")
-    for col, title, df, tone in ((g, "🚀 Top gainers today", mo["gainers"], "up"),
-                                 (lo, "📉 Top losers today", mo["losers"], "down")):
-        with col:
-            ui.section(title)
-            for _, x in df.iterrows():
-                st.markdown(f"**{x['Stock']}** &nbsp; {ui.inr(x['Price'])} &nbsp; "
-                            f"<span class='{tone}'>{x['Day change']:+.2%}</span> &nbsp; "
-                            f"<small>signal: {x['Signal']}</small>", unsafe_allow_html=True)
+    with g:
+        ui.movers(mo["gainers"], rising=True)
+    with lo:
+        ui.movers(mo["losers"], rising=False)
+    ui.simple("<b>Green ▲</b> means the price rose today, <b>red ▼</b> means it fell. Within each list, a longer bar is a bigger "
+              "move. A big move today does <b>not</b> mean it will continue tomorrow; the signal is a separate view.")
 
     ui.section("Best-ranked stocks for tomorrow", "Nifty 50 stocks sorted by the AI's chance that the price rises.")
     for col, (_, row) in zip(st.columns(3), rank.head(3).iterrows()):
@@ -323,6 +329,12 @@ def page_stock():
     st.markdown(f"<div class='verdict'><h3>{name}: {ui.inr(row['Price'])} &nbsp;·&nbsp; "
                 f"<span class='{sig_color}'>{row['Signal'].upper()}</span></h3>"
                 f"<p>{row['Why']} Last close: {row['As of']:%d %b %Y}.</p></div>", unsafe_allow_html=True)
+    view = st.segmented_control("Section", ["📋 Plan", "🧠 AI Brain", "❤️ Health score", "📰 News"],
+                                default="📋 Plan", key="stock_view", label_visibility="collapsed") or "📋 Plan"
+    section = {"🧠 AI Brain": features.brain, "❤️ Health score": features.health, "📰 News": features.news}.get(view)
+    if section:
+        section(APP, allv, row)
+        return
     ui.section("Your price plan")
     ui.price_plan(row)
     ui.simple(f"If you buy near {ui.inr(row['Price'])}, a good plan is to sell when it reaches "
@@ -335,7 +347,7 @@ def page_stock():
     fig = go.Figure(go.Scatter(x=hist.index, y=hist.values, name="Price", line=dict(color="#e6edf7", width=2)))
     fig.add_hline(y=row["Sell target"], line_dash="dot", line_color="#4ade80", annotation_text="Sell for profit")
     fig.add_hline(y=row["Stop-loss"], line_dash="dot", line_color="#f87171", annotation_text="Stop-loss")
-    fig.add_hrect(y0=row["Buy from"], y1=row["Buy up to"], fillcolor="#2dd4bf", opacity=.15, line_width=0)
+    fig.add_hrect(y0=row["Buy from"], y1=row["Buy up to"], fillcolor="#e9c77b", opacity=.15, line_width=0)
     st.plotly_chart(ui.style_fig(fig), width="stretch")
 
     if pd.isna(row["P(up) next day"]):
@@ -506,15 +518,35 @@ def page_learn():
 
 
 # ============================ SHELL ============================
+APP = features.App(user=USER, get_all=get_all, lookup=lookup,
+                   live=lambda tickers: cached_live(tickers), open_stock=open_stock)
+
+
+def feature_page(fn, title, icon, path):
+    def render():
+        fn(APP)
+    return st.Page(render, title=title, icon=icon, url_path=path)
+
+
 PG = {
     "home": st.Page(page_home, title="Market today", icon="🌤️", url_path="home", default=True),
     "market": st.Page(page_market, title="All stocks", icon="💹", url_path="market"),
     "stock": st.Page(page_stock, title="Stock plan", icon="🔍", url_path="stock"),
+    "compare": feature_page(features.page_compare, "Compare", "⚖️", "compare"),
+    "activity": feature_page(features.page_activity, "Unusual activity", "🔔", "activity"),
+    "simulator": feature_page(features.page_simulator, "Simulator", "🔮", "simulator"),
     "buys": st.Page(page_buys, title="Your buys", icon="🧺", url_path="buys"),
+    "practice": feature_page(features.page_practice, "Practice portfolio", "🎮", "practice"),
+    "accuracy": feature_page(features.page_accuracy, "Accuracy tracker", "🎯", "accuracy"),
     "learn": st.Page(page_learn, title="Learn", icon="📘", url_path="learn"),
 }
+# short names for the navigation bar
+NAV = {"home": "Market", "market": "Stocks", "stock": "Plan", "compare": "Compare", "activity": "Alerts",
+       "simulator": "Simulator", "buys": "My buys", "practice": "Practice", "accuracy": "Accuracy",
+       "learn": "Learn"}
+nav = st.navigation(list(PG.values()), position="hidden")
 
-with st.container(key="topbar"):
+with st.container(key="glass_top"):
     b, u = st.columns([3, 2])
     with b:
         ui.brand()
@@ -522,28 +554,48 @@ with st.container(key="topbar"):
         c1, c2 = st.columns([3, 1])
         c1.markdown(f"<div class='user-chip'>👤 {USER}</div>", unsafe_allow_html=True)
         if c2.button("Log out", use_container_width=True):
-            for k in ("user", "chat", "sel"):
+            for k in ("user", "chat", "sel", "notified"):
                 st.session_state.pop(k, None)
             st.rerun()
 
-nav = st.navigation(list(PG.values()), position="top")
+with st.container(key="glass_nav", horizontal=True, horizontal_alignment="distribute", gap=None):
+    for key, text in NAV.items():
+        st.page_link(PG[key], label=text, icon=PG[key].icon, width="content")
+# highlight the page being viewed
+current = next((k for k, p in PG.items() if p.title == nav.title), "home")
+st.markdown(f"<style>.st-key-glass_nav [data-testid='stElementContainer']:nth-of-type({list(NAV).index(current) + 1}) a "
+            "{background:linear-gradient(90deg,#8a6a24,#7c4ddb 60%,#4f62d9) !important;"
+            "box-shadow:0 4px 18px rgba(233,199,123,.38);}"
+            f".st-key-glass_nav [data-testid='stElementContainer']:nth-of-type({list(NAV).index(current) + 1}) a p "
+            "{color:#fff !important;}</style>", unsafe_allow_html=True)
 st.session_state.shown_version = market.data_version()
 auto_refresh()
-nav.run()
+try:
+    features.notify(APP)
+except Exception:
+    pass  # a missed pop-up must never stop the page
+if st.session_state.pop("just_logged_in", False):
+    with st.spinner("Loading your market dashboard..."):
+        nav.run()
+else:
+    nav.run()
 ui.footer()
 
 # ============================ FLOATING CHATBOT ============================
 GREETING = ("Hi! I'm the MarketLens assistant 👋 Ask me things like *Will TCS rise tomorrow?*, "
-            "*Which stocks may give a hike?*, *Should I sell Reliance?* or *How are my stocks doing?*")
+            "*Why is TCS falling?*, *What are the risks of Infosys?* or *How are my stocks doing?*")
 st.session_state.setdefault("chat", [{"role": "assistant", "content": GREETING}])
 
 
 def ask(q):
-    q = q.strip()
+    q = shown = q.strip()
     if not q:
         return
     try:
         allv = get_all()
+        sel = st.session_state.get("sel")
+        if sel in set(allv["Ticker"]):  # "why is this stock falling?" means the one last opened
+            q = re.sub(r"\b(this|the) (stock|share|company)\b", sel.replace(".NS", ""), q, flags=re.I)
         hold = []
         for _, h in portfolio.listing(USER).iterrows():
             try:
@@ -562,11 +614,12 @@ def ask(q):
                 return r
 
         data = {"all": allv, "overview": cached_overview(market.data_version()), "holdings": hold,
-                "analyze": analyze}
+                "analyze": analyze,
+                **features.chat_tools(allv)}
         reply = answer(q, data, st.session_state.chat[1:], st.session_state.get("api_key") or None)
     except Exception as e:
         reply = f"Sorry, I couldn't load the market data just now ({type(e).__name__}). Please try again."
-    st.session_state.chat += [{"role": "user", "content": q}, {"role": "assistant", "content": reply}]
+    st.session_state.chat += [{"role": "user", "content": shown}, {"role": "assistant", "content": reply}]
 
 
 def submit():

@@ -17,6 +17,8 @@ import requests
 import ta
 import yfinance as yf
 
+import tracker
+
 from core import (CACHE, IST, NAMES, REFRESH_SECONDS, SECTORS, keep_only, last_close, latest, market_open,
                   rank_all, save_atomic)
 
@@ -58,6 +60,14 @@ def _one(sym, df, names):
     m1 = float(price / c.iloc[-22] - 1)
     low10 = float(l.iloc[-10:].min())
     t = f"{sym}.NS"
+    returns = c.pct_change()
+    # how different is the latest day from this stock's own recent behaviour?
+    base_volume = float(v.iloc[-21:-1].mean())
+    usual_move = float(returns.iloc[-61:-1].std())
+    usual_swing = float(returns.iloc[-70:-10].std())
+    volume_ratio = float(v.iloc[-1] / base_volume) if base_volume > 0 else 0.0
+    move_size = float(returns.iloc[-1] / usual_move) if usual_move > 0 else 0.0
+    volatility_ratio = float(returns.iloc[-10:].std() / usual_swing) if usual_swing > 0 else 0.0
     if rsi >= 75 or (price < sma50 and m1 < -0.08):
         sig, why = "Sell", ("Price rose very fast (overbought); a pullback is common." if rsi >= 75
                             else "Price is in a downtrend (below its 50-day average).")
@@ -70,7 +80,8 @@ def _one(sym, df, names):
             "Month change": m1, "RSI": rsi, "ATR": atr, "Buy from": max(low10, price - atr), "Buy up to": price,
             "Sell target": price + 3 * atr, "Stop-loss": price - 2 * atr,
             "52w low": float(c.iloc[-252:].min()), "52w high": float(c.iloc[-252:].max()),
-            "Signal": sig, "Why": why, "As of": df.index[-1], "Value traded (Cr/day)": float((c * v).iloc[-20:].mean() / 1e7)}
+            "Signal": sig, "Why": why, "As of": df.index[-1],
+            "Volume ratio": volume_ratio, "Move size": move_size, "Volatility ratio": volatility_ratio, "Value traded (Cr/day)": float((c * v).iloc[-20:].mean() / 1e7)}
 
 
 def _chunk(syms, names):
@@ -172,14 +183,19 @@ def _refresh():
             build(force=True) if name == "scan" else build()
         except Exception:
             log.exception("Background refresh of %s failed; keeping the old data", name)
+    try:
+        tracker.record()
+        tracker.resolve()
+    except Exception:
+        log.exception("Could not update the prediction history")
 
 
-def refresh_in_background():
-    """Start a refresh if one is due, without blocking the app. Returns True while one is running."""
+def refresh_in_background(force=False):
+    """Start a refresh if one is due (or forced), without blocking the app. Returns True while one is running."""
     global _job, _started
     with _lock:
         running = _job is not None and _job.is_alive()
-        if not running and _due():
+        if not running and (force or _due()):
             _job, _started = threading.Thread(target=_refresh, daemon=True), time.time()
             _job.start()
             running = True

@@ -1,4 +1,5 @@
 """Look & feel: logo, global CSS, small HTML components."""
+from html import escape as esc
 from urllib.parse import quote
 
 import pandas as pd
@@ -7,7 +8,7 @@ import streamlit as st
 LOGO_SVG = (
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
     "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
-    "<stop offset='0' stop-color='#2dd4bf'/><stop offset='1' stop-color='#6366f1'/></linearGradient></defs>"
+    "<stop offset='0' stop-color='#e9c77b'/><stop offset='1' stop-color='#7c4ddb'/></linearGradient></defs>"
     "<rect width='64' height='64' rx='16' fill='url(#g)'/>"
     "<polyline points='12,44 24,32 33,38 50,18' fill='none' stroke='white' stroke-width='5' "
     "stroke-linecap='round' stroke-linejoin='round'/>"
@@ -118,6 +119,216 @@ div[data-testid="stPopoverBody"] {{width:390px; max-width:92vw; border:1px solid
 .chat-head b {{display:block; line-height:1.1;}}
 .chat-head span {{font-size:.72rem; color:#8aa0c2;}}
 
+/* ---------- polish ---------- */
+.block-container {{padding-bottom:2rem;}}
+h1 {{font-size:2.2rem !important;}}
+[data-testid="stMetric"] {{background:linear-gradient(180deg,#15203a,#111a2f); border:1px solid #23325a;
+  border-radius:14px; padding:.85rem 1rem; height:100%;}}
+[data-testid="stMetricLabel"] {{color:#8aa0c2;}}
+[data-testid="stMetricValue"] {{font-size:1.55rem; font-weight:700;}}
+[data-testid="stExpander"] details {{border:1px solid #23325a; border-radius:12px; background:#0f182b;}}
+[data-testid="stDataFrame"] {{border:1px solid #23325a; border-radius:12px; overflow:hidden;}}
+.stButton button, .stFormSubmitButton button {{border-radius:10px; font-weight:600;}}
+
+.panel {{border:1px solid #23325a; border-radius:14px; background:#111a2f; padding:.9rem 1.1rem;
+  margin-bottom:.8rem;}}
+.panel h4 {{margin:0 0 .4rem; font-size:1rem; padding:0;}}
+.panel ul {{margin:0; padding-left:1.1rem; color:#b6c5e0; line-height:1.65; font-size:.9rem;}}
+.panel.good {{border-left:4px solid #4ade80;}} .panel.bad {{border-left:4px solid #f87171;}}
+.panel.warn {{border-left:4px solid #fbbf24;}}
+
+.ring-wrap {{text-align:center; margin:.4rem 0 .8rem;}}
+.ring {{width:150px; height:150px; border-radius:50%; margin:0 auto .6rem; display:flex; align-items:center;
+  justify-content:center;}}
+.ring div {{width:118px; height:118px; border-radius:50%; background:#0d1629; display:flex; flex-direction:column;
+  align-items:center; justify-content:center;}}
+.ring b {{font-size:2.3rem; line-height:1;}} .ring small {{color:#8aa0c2;}}
+.ring-wrap strong {{display:block; font-size:1.15rem;}} .ring-wrap span {{color:#8aa0c2; font-size:.85rem;}}
+.bar {{margin:.55rem 0;}}
+.bar .top {{display:flex; justify-content:space-between; font-size:.87rem; color:#c9d6ee; margin-bottom:.25rem;}}
+.bar .track {{height:9px; border-radius:99px; background:#1b2740; overflow:hidden;}}
+.bar .track i {{display:block; height:100%; border-radius:99px;}}
+
+.news {{display:flex; gap:.9rem; align-items:flex-start; border:1px solid #23325a; border-radius:12px;
+  background:#111a2f; padding:.75rem 1rem; margin-bottom:.55rem;}}
+.news .chip {{float:none; white-space:nowrap; min-width:84px; text-align:center;}}
+.news a {{color:#e6edf7; text-decoration:none; font-weight:600;}} .news a:hover {{color:#5eead4;}}
+.news small {{display:block; color:#8aa0c2; margin-top:.15rem;}}
+
+/* ========== premium aurora theme ========== */
+/* palette: midnight #07060f · champagne gold #e9c77b · amethyst #8b5cf6 · sapphire #4f7cff */
+.stApp, [data-testid="stAppViewContainer"] {{background:#07060f;}}
+[data-testid="stAppViewContainer"]::before, [data-testid="stAppViewContainer"]::after {{
+  content:""; position:fixed; inset:-25%; pointer-events:none; z-index:0; will-change:transform;}}
+[data-testid="stAppViewContainer"]::before {{
+  background:radial-gradient(38% 32% at 22% 24%, rgba(79,124,255,.34), transparent 70%),
+             radial-gradient(34% 36% at 78% 20%, rgba(139,92,246,.42), transparent 70%),
+             radial-gradient(30% 30% at 55% 82%, rgba(233,199,123,.14), transparent 70%);
+  animation:aurora-a 22s ease-in-out infinite alternate;}}
+[data-testid="stAppViewContainer"]::after {{
+  background:radial-gradient(28% 24% at 70% 66%, rgba(192,86,190,.20), transparent 70%),
+             radial-gradient(40% 18% at 40% 38%, rgba(233,199,123,.13), transparent 70%);
+  animation:aurora-b 28s ease-in-out infinite alternate;}}
+@keyframes aurora-a {{ from {{transform:translate3d(-4%,-2%,0) rotate(-4deg) scale(1);}}
+  to {{transform:translate3d(5%,4%,0) rotate(6deg) scale(1.12);}} }}
+@keyframes aurora-b {{ from {{transform:translate3d(6%,3%,0) scale(1.08);}}
+  to {{transform:translate3d(-6%,-5%,0) scale(.95);}} }}
+[data-testid="stMain"] {{position:relative; z-index:1; scroll-behavior:smooth;}}
+header[data-testid="stHeader"] {{display:none;}}
+.block-container {{padding-top:1.1rem;}}
+
+/* glass surfaces */
+.card, .panel, .news, .verdict, .plan div, [data-testid="stMetric"], [data-testid="stExpander"] details,
+[data-testid="stForm"], [class*="st-key-glass"] {{
+  background:linear-gradient(160deg,rgba(32,27,58,.62),rgba(14,14,32,.58)) !important;
+  border-color:rgba(233,199,123,.17) !important;
+  backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);}}
+.st-key-chatform [data-testid="stForm"], div[data-testid="stPopoverBody"] [data-testid="stForm"] {{
+  background:transparent !important; backdrop-filter:none;}}
+.card, .panel, .news, .verdict, .plan div, [data-testid="stMetric"] {{
+  box-shadow:0 10px 30px rgba(3,2,12,.45), inset 0 1px 0 rgba(255,255,255,.05);}}
+.panel.good {{border-left:4px solid #4ade80 !important;}} .panel.bad {{border-left:4px solid #f87171 !important;}}
+.panel.warn {{border-left:4px solid #fbbf24 !important;}}
+
+/* gold accents */
+.simple {{background:linear-gradient(90deg,rgba(233,199,123,.12),rgba(139,92,246,.11));
+  border-color:rgba(233,199,123,.28); border-left-color:#e9c77b; color:#eee8f8;}}
+.simple b {{color:#f3d99b;}}
+.pill {{background:rgba(233,199,123,.10); border-color:rgba(233,199,123,.42); color:#f3d99b;}}
+.hero h1 em, .grad {{background:linear-gradient(90deg,#f7e3ac,#e9c77b 30%,#c4a1ff 70%,#8fb0ff,#f7e3ac);
+  background-size:200% auto; -webkit-background-clip:text; background-clip:text;
+  animation:shine 9s linear infinite;}}
+@keyframes shine {{ to {{background-position:200% center;}} }}
+.section-title {{display:flex; align-items:center; gap:.6rem;}}
+.section-title::before {{content:""; width:5px; height:1.25rem; border-radius:99px;
+  background:linear-gradient(180deg,#f3d99b,#8b5cf6); box-shadow:0 0 12px rgba(233,199,123,.55);}}
+.step .n {{background:linear-gradient(135deg,#f3d99b,#c9a14e); color:#1a1330;}}
+.news a:hover {{color:#f3d99b;}}
+div[data-testid="stPopoverBody"] {{background:rgba(17,14,34,.97); border-color:rgba(233,199,123,.28);}}
+[data-testid="stBaseButton-primary"], [data-testid="stBaseButton-primaryFormSubmit"] {{
+  position:relative; overflow:hidden; border:none !important; color:#1b1230 !important;
+  background:linear-gradient(100deg,#f7e3ac,#e9c77b 45%,#c9a14e) !important;
+  box-shadow:0 6px 20px rgba(233,199,123,.28); transition:box-shadow .2s, transform .2s;}}
+[data-testid="stBaseButton-primary"] p, [data-testid="stBaseButton-primaryFormSubmit"] p {{font-weight:700;}}
+[data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-secondaryFormSubmit"] {{
+  background:rgba(26,22,48,.7); border-color:rgba(233,199,123,.25);
+  transition:box-shadow .2s, border-color .2s, transform .2s;}}
+
+/* ---------- header and glass navigation ---------- */
+.st-key-glass_top {{border:1px solid; border-radius:18px; padding:.65rem 1.1rem;}}
+.brand b {{background:linear-gradient(90deg,#fff6dc,#e9c77b); -webkit-background-clip:text;
+  background-clip:text; color:transparent;}}
+.user-chip {{padding-top:.45rem;}}
+.st-key-glass_nav {{border:1px solid; border-radius:18px; padding:.45rem .6rem; margin-bottom:.4rem;
+  position:sticky; top:.5rem; z-index:50; box-shadow:0 10px 34px rgba(3,2,12,.5);}}
+.st-key-glass_nav a {{border-radius:12px; padding:.4rem .7rem;
+  transition:background .2s, transform .2s, box-shadow .2s;}}
+.st-key-glass_nav a:hover {{background:rgba(233,199,123,.13) !important; transform:translateY(-2px);
+  box-shadow:0 0 18px rgba(233,199,123,.25);}}
+.st-key-glass_nav a p {{font-size:.9rem; font-weight:600; color:#d9d3ee; white-space:nowrap;}}
+
+/* ---------- effect: animated gradient border ---------- */
+@property --angle {{syntax:"<angle>"; initial-value:0deg; inherits:false;}}
+.verdict, .st-key-glass_top {{position:relative;}}
+.verdict::before, .st-key-glass_top::before {{content:""; position:absolute; inset:-1px; border-radius:inherit;
+  padding:1.5px; pointer-events:none;
+  background:conic-gradient(from var(--angle),#e9c77b,rgba(139,92,246,.15) 25%,#8b5cf6,
+    rgba(79,124,255,.15) 65%,#4f7cff,rgba(233,199,123,.2) 90%,#e9c77b);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor; mask-composite:exclude; animation:spin 8s linear infinite;}}
+@keyframes spin {{ to {{--angle:360deg;}} }}
+
+/* ---------- effects: hover, 3D cards and glow (mouse only) ---------- */
+.card, .plan div, .panel, .news, [data-testid="stMetric"] {{
+  transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease;}}
+@media (hover:hover) {{
+  .card:hover, .plan div:hover {{transform:perspective(900px) rotateX(5deg) rotateY(-4deg) translateY(-6px);
+    border-color:rgba(233,199,123,.7) !important;
+    box-shadow:0 22px 40px rgba(3,2,12,.6), 0 0 28px rgba(233,199,123,.22);}}
+  [data-testid="stMetric"]:hover, .panel:hover {{transform:translateY(-4px);
+    box-shadow:0 14px 34px rgba(3,2,12,.55), 0 0 24px rgba(139,92,246,.30);}}
+  .news:hover {{transform:translateX(5px); border-color:rgba(233,199,123,.55) !important;
+    box-shadow:0 0 22px rgba(233,199,123,.16);}}
+  [data-testid="stBaseButton-primary"]:hover, [data-testid="stBaseButton-primaryFormSubmit"]:hover {{
+    transform:translateY(-2px); box-shadow:0 10px 30px rgba(233,199,123,.5);}}
+  [data-testid="stBaseButton-secondary"]:hover, [data-testid="stBaseButton-secondaryFormSubmit"]:hover {{
+    transform:translateY(-2px); box-shadow:0 0 20px rgba(233,199,123,.28);}}
+}}
+/* a light sweep across the main buttons */
+[data-testid="stBaseButton-primary"]::after, [data-testid="stBaseButton-primaryFormSubmit"]::after {{
+  content:""; position:absolute; top:0; bottom:0; left:-60%; width:40%; transform:skewX(-20deg);
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent); transition:left .5s;}}
+[data-testid="stBaseButton-primary"]:hover::after, [data-testid="stBaseButton-primaryFormSubmit"]:hover::after {{
+  left:130%;}}
+
+/* ---------- effect: floating ---------- */
+.st-key-chatfab button {{box-shadow:0 8px 26px rgba(233,199,123,.4), 0 0 0 2px #e9c77b66;
+  background-color:#120f24; animation:float 3.6s ease-in-out infinite;}}
+.feat i {{animation:float 4s ease-in-out infinite; border-color:rgba(233,199,123,.3);
+  background:rgba(32,27,58,.8);}}
+.feat:nth-of-type(2) i {{animation-delay:.5s;}} .feat:nth-of-type(3) i {{animation-delay:1s;}}
+@keyframes float {{ 0%,100% {{translate:0 0;}} 50% {{translate:0 -7px;}} }}
+
+/* ---------- effect: skeleton loading ---------- */
+[data-testid="stSkeleton"] {{border-radius:12px;
+  background:linear-gradient(100deg,rgba(139,92,246,.10) 30%,rgba(233,199,123,.24) 50%,
+    rgba(139,92,246,.10) 70%) !important; background-size:220% 100% !important;
+  animation:shimmer 1.4s linear infinite !important;}}
+@keyframes shimmer {{ from {{background-position:120% 0;}} to {{background-position:-120% 0;}} }}
+
+/* ---------- effect: animated score counter ---------- */
+@property --p {{syntax:"<integer>"; initial-value:0; inherits:true;}}
+.ring {{--p:var(--target); animation:count 1.4s ease-out;
+  background:conic-gradient(var(--colour) calc(var(--p) * 3.6deg),#231d40 0);
+  box-shadow:0 0 30px rgba(139,92,246,.25);}}
+.ring div {{background:#100d22;}}
+.ring b::after {{counter-reset:score var(--p); content:counter(score);}}
+@keyframes count {{ from {{--p:0;}} to {{--p:var(--target);}} }}
+.bar .track {{background:#231d40;}}
+.bar .track i {{animation:grow 1.1s ease-out;}}
+@keyframes grow {{ from {{width:0;}} }}
+
+/* ---------- effect: scroll reveal (browsers without support simply show everything) ---------- */
+@supports (animation-timeline:view()) {{
+  .card, .panel, .news, .plan, .step, [data-testid="stPlotlyChart"], [data-testid="stDataFrame"] {{
+    animation:reveal linear both; animation-timeline:view(); animation-range:entry 0% entry 45%;}}
+}}
+@keyframes reveal {{ from {{opacity:0; translate:0 28px;}} to {{opacity:1; translate:0 0;}} }}
+
+/* ---------- top gainers and losers ---------- */
+.movers {{--c:#34d399; --rgb:52,211,153; border:1px solid rgba(var(--rgb),.45); border-radius:18px;
+  overflow:hidden; background:linear-gradient(180deg,rgba(var(--rgb),.13),rgba(14,14,32,.72) 55%);
+  box-shadow:0 12px 34px rgba(3,2,12,.45), 0 0 26px rgba(var(--rgb),.12); margin:1.2rem 0 .6rem;}}
+.movers.loss {{--c:#fb7185; --rgb:251,113,133;}}
+.movers .head {{display:flex; align-items:center; gap:.8rem; padding:.9rem 1.1rem;
+  background:linear-gradient(90deg,rgba(var(--rgb),.30),rgba(var(--rgb),.06));
+  border-bottom:1px solid rgba(var(--rgb),.35);}}
+.movers .arrow {{width:44px; height:44px; flex:none; border-radius:12px; display:flex; align-items:center;
+  justify-content:center; font-size:1.6rem; font-weight:800; background:var(--c); color:#0b0a17;}}
+.movers .head b {{display:block; font-size:1.2rem; color:#fff;}}
+.movers .head span {{font-size:.82rem; color:#d9d3ee;}}
+.mover {{display:grid; grid-template-columns:30px 1fr auto; gap:.75rem; align-items:center;
+  padding:.7rem 1.1rem; border-bottom:1px solid rgba(255,255,255,.06); transition:background .2s;}}
+.mover:last-child {{border-bottom:none;}} .mover:hover {{background:rgba(var(--rgb),.10);}}
+.mover .rank {{width:28px; height:28px; border-radius:50%; display:flex; align-items:center;
+  justify-content:center; font-size:.8rem; font-weight:700; color:var(--c);
+  border:1px solid rgba(var(--rgb),.55);}}
+.mover .name {{min-width:0;}}
+.mover .name b {{display:block; font-size:.93rem; color:#f1eefb; white-space:nowrap; overflow:hidden;
+  text-overflow:ellipsis;}}
+.mover .name small {{color:#a9a2c8; font-size:.78rem;}}
+.mover .tag {{display:inline-block; border-radius:99px; padding:0 .5rem; margin-left:.35rem; font-size:.68rem;
+  font-weight:700;}}
+.mover .meter {{height:5px; border-radius:99px; background:rgba(255,255,255,.08); margin-top:.4rem;}}
+.mover .meter i {{display:block; height:100%; border-radius:99px; background:var(--c);}}
+.mover .move {{text-align:right;}}
+.mover .move strong {{display:block; font-size:1.12rem; color:var(--c);}}
+.mover .move small {{color:#a9a2c8; font-size:.75rem;}}
+
+/* people who ask their computer for less motion get a still page */
+@media (prefers-reduced-motion:reduce) {{
+  *, *::before, *::after {{animation:none !important; transition:none !important; scroll-behavior:auto !important;}} }}
+
 @media (max-width:760px) {{ .hero h1 {{font-size:2.1rem;}} .plan {{grid-template-columns:1fr;}} }}
 </style>
 """
@@ -190,6 +401,62 @@ def section(title, sub=""):
                 unsafe_allow_html=True)
 
 
+def reasons(title, items, tone, empty):
+    body = "".join(f"<li>{esc(x)}</li>" for x in items) or f"<li>{esc(empty)}</li>"
+    st.markdown(f"<div class='panel {tone}'><h4>{esc(title)}</h4><ul>{body}</ul></div>", unsafe_allow_html=True)
+
+
+def _tone(share):
+    return "#4ade80" if share >= 0.6 else "#fbbf24" if share >= 0.45 else "#f87171"
+
+
+def score_ring(score, label, name=""):
+    colour = _tone(score / 100)
+    st.markdown(f"<div class='ring-wrap'><div class='ring' style='--target:{int(score)};--colour:{colour}' "
+                f"role='img' aria-label='Score {score} out of 100'><div><b></b><small>out of 100</small></div></div>"
+                f"<strong style='color:{colour}'>{label}</strong><span>{esc(name)}</span></div>",
+                unsafe_allow_html=True)
+
+
+def score_bar(name, points, weight, share):
+    text = "not available" if points is None else f"{points:g} / {weight}"
+    width = 0 if share is None else share * 100
+    st.markdown(f"<div class='bar'><div class='top'><span>{name}</span><b>{text}</b></div><div class='track'>"
+                f"<i style='width:{width:.0f}%;background:{_tone(share or 0)}'></i></div></div>",
+                unsafe_allow_html=True)
+
+
+def news_card(s):
+    cls = {"Positive": "s-buy", "Negative": "s-sell"}.get(s["mood"], "s-wait")
+    title = esc(s["title"]).replace("$", "&#36;")
+    link = f"<a href='{esc(s['url'])}' target='_blank' rel='noopener'>{title}</a>" if s["url"] else f"<b>{title}</b>"
+    st.markdown(f"<div class='news'><span class='chip {cls}'>{s['mood'].upper()}</span><div>{link}"
+                f"<small>{esc(s['source'])} · {s['when']:%d %b %Y}</small></div></div>", unsafe_allow_html=True)
+
+
+def movers(df, rising):
+    """Ranked list of today's biggest rises (green) or falls (red)."""
+    tone, arrow, title, sub = (("gain", "▲", "🚀 Top gainers today", "These prices went UP the most today")
+                               if rising else
+                               ("loss", "▼", "📉 Top losers today", "These prices went DOWN the most today"))
+    biggest = df["Day change"].abs().max() or 1
+    rows = ""
+    for rank, (_, x) in enumerate(df.iterrows(), 1):
+        change = x["Day change"]
+        # rupees gained or lost per share since the previous close
+        rupees = x["Price"] - x["Price"] / (1 + change)
+        signal = x["Signal"]
+        cls = {"Buy": "s-buy", "Sell": "s-sell"}.get(signal, "s-wait")
+        rows += (f"<div class='mover'><div class='rank'>{rank}</div><div class='name'>"
+                 f"<b title='{esc(x['Stock'])}'>{esc(x['Stock'])}</b>"
+                 f"<small>Now {inr(x['Price'])}<span class='tag {cls}'>Signal: {signal.upper()}</span></small>"
+                 f"<div class='meter'><i style='width:{abs(change) / biggest:.0%}'></i></div></div>"
+                 f"<div class='move'><strong>{arrow} {abs(change):.2%}</strong>"
+                 f"<small>{'+' if rupees >= 0 else '−'}{inr(abs(rupees))} a share</small></div></div>")
+    st.markdown(f"<div class='movers {tone}'><div class='head'><div class='arrow'>{arrow}</div>"
+                f"<div><b>{title}</b><span>{sub}</span></div></div>{rows}</div>", unsafe_allow_html=True)
+
+
 def footer():
     st.markdown("<div class='footer'><b>MarketLens</b> is a student machine-learning project. It is "
                 "<b>not</b> investment advice and not registered with SEBI. Prices come from Yahoo Finance "
@@ -226,7 +493,7 @@ def mood_banner(mo):
 def style_fig(fig):
     fig.update_layout(template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       margin=dict(l=0, r=0, t=10, b=0), legend=dict(orientation="h", y=1.12, title=None),
-                      colorway=["#e6edf7", "#2dd4bf", "#818cf8", "#fbbf24", "#f472b6", "#94a3b8"])
-    fig.update_xaxes(gridcolor="#1b2740")
-    fig.update_yaxes(gridcolor="#1b2740")
+                      colorway=["#f5f1ff", "#e9c77b", "#9f7aea", "#6f95ff", "#f472b6", "#94a3b8"])
+    fig.update_xaxes(gridcolor="#241f3d")
+    fig.update_yaxes(gridcolor="#241f3d")
     return fig

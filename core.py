@@ -369,6 +369,18 @@ def price_levels(ticker, p_up, conf):
             "Signal": signal, "Why": why}
 
 
+def price_data(ticker):
+    """Daily prices for analysis pages. Also works for young companies with a short history."""
+    try:
+        return _download(ticker)
+    except ValueError:
+        df = yf.download(ticker, period="2y", auto_adjust=True, progress=False, multi_level_index=False)
+        df = df.dropna(subset=["Close"]) if df is not None and len(df) else df
+        if df is None or len(df) < 60:
+            raise ValueError(f"Not enough price data for {ticker}")
+        return df
+
+
 def price_history(ticker, days=250):
     """For charts: use the saved copy so the page doesn't wait. Download only if there is none."""
     f = _csv(ticker)
