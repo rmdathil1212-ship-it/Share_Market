@@ -312,6 +312,9 @@ def rank_all(force=False):
     with ThreadPoolExecutor(max_workers=4) as ex:
         rows = [r for r in ex.map(one, STOCKS.values()) if r]
     df = pd.DataFrame(rows).sort_values("P(up) next day", ascending=False).reset_index(drop=True)
+    # if downloads failed and only older price files were available, keep the newer saved ranking
+    if saved and df["As of"].max() < pd.read_pickle(saved)["As of"].max():
+        return pd.read_pickle(saved)
     save_atomic(f, df.to_pickle)
     keep_only(f, "rank")
     return df

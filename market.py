@@ -5,11 +5,13 @@ Tier 2 (Nifty 50 + any stock you open): the ML models from core.py -> chance of 
 """
 import io
 import logging
+import os
 import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -29,6 +31,24 @@ EQUITY_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 CHUNK = 150
 QUICK_COUNT = 300                    # most traded stocks, refreshed every cycle
 FULL_MARK = CACHE / "full_scan.txt"  # touched whenever the whole market has been scanned
+SEED = Path(__file__).parent / "seed_data"   # starter results uploaded with the code
+
+
+def load_seed():
+    """A new server (such as Streamlit Cloud) has no saved results, and scanning ~2,400 stocks from there can
+    stall. Start from the copy uploaded with the code, so pages open at once; it is updated in the background."""
+    for prefix in ("scan", "rank"):
+        seed = SEED / f"{prefix}.csv"
+        if latest(prefix) is not None or not seed.exists():
+            continue
+        table = pd.read_csv(seed, parse_dates=["As of"])
+        day = table["As of"].max().date()
+        f = CACHE / f"{prefix}_{day}.pkl"
+        save_atomic(f, table.to_pickle)
+        # date the file by its prices, not by today, so a refresh is started
+        made = datetime(day.year, day.month, day.day, 15, 50, tzinfo=IST).timestamp()
+        made = min(made, time.time() - REFRESH_SECONDS)
+        os.utime(f, (made, made))
 
 
 def universe():
@@ -269,3 +289,6 @@ def updated_at():
     """When the saved market scan was made (India time), or None."""
     f = latest("scan")
     return datetime.fromtimestamp(f.stat().st_mtime, IST) if f else None
+
+
+load_seed()
