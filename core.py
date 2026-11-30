@@ -112,24 +112,47 @@ def keep_only(f, prefix):
                 pass
 
 
-def prefetch(tickers, start="2015-01-01", force=False):
-    """Download all stale tickers in one batch request and cache each as CSV."""
-    need = [t for t in dict.fromkeys(tickers) if force or not _fresh(_csv(t))]
-    if not need:
-        return
+def _batch(tickers, **when):
+    """{ticker: prices} for the tickers Yahoo answered, in one batch request."""
+    if not tickers:
+        return {}
     try:
-        data = yf.download(need, start=start, auto_adjust=True, progress=False,
-                           group_by="ticker", threads=True)
+        data = yf.download(tickers, auto_adjust=True, progress=False, group_by="ticker", threads=True, **when)
     except Exception:
-        return
+        return {}
     if not isinstance(data.columns, pd.MultiIndex):
-        return
+        return {}
     top = set(data.columns.get_level_values(0))
-    for t in need:
-        if t in top:
-            df = data[t].dropna()
-            if len(df) > 300:
-                save_atomic(_csv(t), df.to_csv)
+    return {t: data[t].dropna() for t in tickers if t in top}
+
+
+def _merge(old, new):
+    """Add the recent days to the saved history. Returns None if they don't join up cleanly, for example after
+    a dividend or split has changed past prices; the full history is then downloaded again."""
+    common = old.index[:-1].intersection(new.index)   # the last saved day may have been unfinished
+    if len(common) < 3 or not np.allclose(old.loc[common, "Close"], new.loc[common, "Close"], rtol=0.002):
+        return None
+    return pd.concat([old[old.index < new.index[0]], new[old.columns]])
+
+
+def prefetch(tickers, start="2015-01-01", force=False):
+    """Bring the saved price files up to date: only the last month where possible, else the full history."""
+    need = [t for t in dict.fromkeys(tickers) if force or not _fresh(_csv(t))]
+    have = [t for t in need if _csv(t).exists()]
+    full = [t for t in need if t not in have]
+    recent = _batch(have, period="1mo")
+    for t in have:
+        new = recent.get(t)
+        if new is None or new.empty:
+            continue                      # Yahoo didn't answer: keep what we have and try next time
+        merged = _merge(pd.read_csv(_csv(t), index_col=0, parse_dates=True), new)
+        if merged is None:
+            full.append(t)
+        else:
+            save_atomic(_csv(t), merged.to_csv)
+    for t, df in _batch(full, start=start).items():
+        if len(df) > 300:
+            save_atomic(_csv(t), df.to_csv)
 
 
 def _download(ticker):
@@ -232,6 +255,7 @@ def run(ticker, test_start="2023-01-01"):
 
 
 MODEL_NAMES = ["Logistic Regression", "Random Forest", "XGBoost"]
+_FITTED = {}  # (ticker, test_start, day) -> (trained models, their test accuracy)
 
 
 def quick_score(ticker, test_start="2023-01-01"):
@@ -241,11 +265,17 @@ def quick_score(ticker, test_start="2023-01-01"):
     if len(test) < 100 or len(train) < 300:
         raise ValueError("not enough history")
     cols = feature_cols(d)
-    accs, probs = [], []
-    for m in get_models(fast=True).values():
-        m.fit(train[cols], train["target"])
-        accs.append(float((m.predict(test[cols]) == test["target"].values).mean()))
-        probs.append(float(m.predict_proba(d.iloc[[-1]][cols])[0, 1]))
+    # training uses only data before the test period, so once a day is enough; refreshes just score new prices
+    key = (ticker, test_start, date.today())
+    if key not in _FITTED:
+        fitted, accs = [], []
+        for m in get_models(fast=True).values():
+            m.fit(train[cols], train["target"])
+            fitted.append(m)
+            accs.append(float((m.predict(test[cols]) == test["target"].values).mean()))
+        _FITTED[key] = (fitted, accs)
+    fitted, accs = _FITTED[key]
+    probs = [float(m.predict_proba(d.iloc[[-1]][cols])[0, 1]) for m in fitted]
     p_up, acc, up_rate = float(np.mean(probs)), float(np.mean(accs)), float(test["target"].mean())
     edge = acc - up_rate
     conf = "Some skill" if edge > 0.02 else "Weak" if edge > 0 else "None"

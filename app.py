@@ -7,6 +7,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import auth
+import charts
 import features
 import guide
 import market
@@ -147,14 +148,14 @@ def auto_refresh():
     """Starts a market refresh when one is due and reloads the page when new data is ready."""
     running = market.refresh_in_background()
     version = market.data_version()
-    if not running and st.session_state.setdefault("shown_version", version) != version:
+    if st.session_state.setdefault("shown_version", version) != version:
         st.session_state.shown_version = version
         st.rerun(scope="app")
     t = market.updated_at()
     if t:
         st.caption(f"Market data updated {t:%d %b, %H:%M} IST"
                    + (" · fetching newer prices in the background..." if running else
-                      " · refreshes every 10 minutes while the market is open"))
+                      " · main stocks refresh every 10 minutes while the market is open"))
 
 
 def open_stock(name):
@@ -188,68 +189,139 @@ def live_strip():
                     unsafe_allow_html=True)
 
 
+def start_guide():
+    """Three first steps for a newcomer. Can be hidden for the rest of the visit."""
+    if st.session_state.get("guide_hidden"):
+        return
+    with st.expander("👋 New here? Start with these 3 steps", expanded=True):
+        steps = (("1. Check the market", "Look at the mood and numbers on this page.", "learn", "Learn the basics"),
+                 ("2. Pick a company", "See its signal, buy range and stop-loss.", "stock", "Open a stock plan"),
+                 ("3. Practise first", "Invest virtual money. Nothing real is spent.", "practice", "Try practice"))
+        for col, (title, text, page, action) in zip(st.columns(3), steps):
+            with col:
+                st.markdown(f"<div class='guide'><b>{title}</b><span>{text}</span></div>", unsafe_allow_html=True)
+                if st.button(f"{action} →", key=f"guide_{page}", use_container_width=True):
+                    st.switch_page(PG[page])
+        if st.button("Got it, hide this", key="guide_hide"):
+            st.session_state.guide_hidden = True
+            st.rerun()
+
+
 def page_home():
     get_all()
     rank = get_rank()
     mo = cached_overview(market.data_version())
     st.markdown(f"<div class='hero'><span class='pill'>Prices for {mo['as_of']:%d %b %Y}</span>"
                 f"<h1>How is the market <em>running today?</em></h1></div>", unsafe_allow_html=True)
+    start_guide()
     live_strip()
     ui.mood_banner(mo)
-    ui.simple("The <b>Nifty 50</b> is a score of India's 50 biggest companies. If it is rising, the market is "
-              "generally doing well. We also count how many stocks rose today and what the AI expects tomorrow.")
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Nifty 50", f"{mo['price']:,.0f}", f"{mo['change']['1 day']:+.2%} today")
+    c1.metric("Nifty 50", f"{mo['price']:,.0f}", f"{mo['change']['1 day']:+.2%} today",
+              help="A score of India's 50 biggest companies. If it rises, the market is generally doing well.")
     c2.metric("Past month", f"{mo['change']['1 month']:+.1%}", f"3 months {mo['change']['3 months']:+.1%}",
-              delta_color="off")
-    c3.metric("Stocks rising today", f"{mo['advancers']:,} of {mo['n_stocks']:,}", "whole NSE market", delta_color="off")
+              delta_color="off", help="How much the Nifty 50 changed.")
+    c3.metric("Stocks rising today", f"{mo['advancers']:,} of {mo['n_stocks']:,}", "whole NSE market",
+              delta_color="off", help="More than half rising is a healthy sign.")
     p_idx = mo["index_p_up"]
     c4.metric("AI view for tomorrow", "Up" if p_idx and p_idx > 0.5 else "Down" if p_idx else "n/a",
-              f"{p_idx:.0%} chance of rising" if p_idx else None, delta_color="off")
+              f"{p_idx:.0%} chance of rising" if p_idx else None, delta_color="off",
+              help="The AI is right only about half the time, so treat this as a guess.")
 
-    l, r = st.columns([3, 2], gap="large")
-    with l:
-        ui.section("Nifty 50 – last year")
-        h = mo["history"]
-        fig = go.Figure(go.Scatter(x=h.index, y=h.values, line=dict(color="#e9c77b", width=2), fill="tozeroy",
-                                   fillcolor="rgba(233,199,123,.09)"))
-        fig.update_yaxes(range=[h.min() * 0.97, h.max() * 1.02])
-        ui.chart(fig)
-    with r:
-        ui.section("Which areas are moving?", "Average change today by sector (Nifty 50 stocks).")
-        sec = mo["sectors"].copy()
-        sec["Today"] *= 100
-        fig = px.bar(sec.sort_values("Today"), x="Today", y="Sector", orientation="h",
-                     color="Today", color_continuous_scale=["#f87171", "#475569", "#4ade80"],
-                     color_continuous_midpoint=0, labels={"Today": "% change today", "Sector": ""})
-        fig.update_layout(coloraxis_showscale=False, height=360)
-        ui.chart(fig)
-
-    g, lo = st.columns(2, gap="large")
-    with g:
-        ui.movers(mo["gainers"], rising=True)
-    with lo:
-        ui.movers(mo["losers"], rising=False)
-    ui.simple("<b>Green ▲</b> means the price rose today, <b>red ▼</b> means it fell. Within each list, a longer bar is a bigger "
-              "move. A big move today does <b>not</b> mean it will continue tomorrow; the signal is a separate view.")
-
-    ui.section("Best-ranked stocks for tomorrow", "Nifty 50 stocks sorted by the AI's chance that the price rises.")
-    for col, (_, row) in zip(st.columns(3), rank.head(3).iterrows()):
-        with col:
-            st.markdown(ui.stock_card(row), unsafe_allow_html=True)
-            st.button(f"View {row['Stock']} plan →", key=f"h_{row['Stock']}", on_click=open_stock,
-                      args=(row["Stock"],), use_container_width=True)
-    st.write("")
-    s = cached_all(market.data_version())["Signal"].value_counts()
-    st.caption("Signal counts below cover every NSE stock scanned.")
-    a, b, c = st.columns(3)
-    a.metric("🟢 Buy signals", int(s.get("Buy", 0)))
-    b.metric("🟡 Wait", int(s.get("Wait", 0)))
-    c.metric("🔴 Sell / avoid", int(s.get("Sell", 0)))
+    signal_lists(cached_all(market.data_version()))
     st.warning("The AI is right about 50% of the time on next-day moves, close to a coin flip. "
                "Treat every signal as an idea to study, not a promise of profit.")
+
+    ui.section("Explore more", "Choose what you want to see.")
+    views = ("📈 Market trend", "🏭 Sectors", "🚀 Gainers & losers", "⭐ AI top 3")
+    view = st.segmented_control("Explore", views, default=views[0], key="home_view",
+                                label_visibility="collapsed") or views[0]
+    if view == views[0]:
+        charts.nifty_chart(price_history(MARKET, 320))
+    elif view == views[1]:
+        charts.sector_chart(mo["sectors"])
+    elif view == views[2]:
+        g, lo = st.columns(2, gap="large")
+        with g:
+            ui.movers(mo["gainers"], rising=True)
+        with lo:
+            ui.movers(mo["losers"], rising=False)
+        ui.simple("<b>Green ▲</b> means the price rose today, <b>red ▼</b> means it fell. Within each list, a longer "
+                  "bar is a bigger move. A big move today does <b>not</b> mean it will continue tomorrow.")
+    else:
+        ui.section("Best-ranked stocks for tomorrow",
+                   "Nifty 50 stocks sorted by the AI's chance that the price rises.")
+        for col, (_, row) in zip(st.columns(3), rank.head(3).iterrows()):
+            with col:
+                st.markdown(ui.stock_card(row), unsafe_allow_html=True)
+                st.button(f"View {row['Stock']} plan →", key=f"h_{row['Stock']}", on_click=open_stock,
+                          args=(row["Stock"],), use_container_width=True)
+    st.write("")
     rescan_section()
+
+
+SIGNALS = {"Buy": ("🟢", "Buy signals", "Price is trending up and not overheated. Nifty 50 stocks also need the "
+                                       "AI to lean up."),
+           "Wait": ("🟡", "Wait", "No clear direction yet."),
+           "Sell": ("🔴", "Sell / avoid", "Price is in a downtrend or overheated, or the AI leans down.")}
+
+
+def signal_lists(allv):
+    """Three clickable boxes with the signal counts; each opens its own page of stocks."""
+    counts = allv["Signal"].value_counts()
+    st.caption("Signal counts cover every NSE stock scanned. Click a box to see the stocks.")
+    for col, (signal, (icon, title, _)) in zip(st.columns(3), SIGNALS.items()):
+        with col:
+            label = f"{icon} {title}  \n**{int(counts.get(signal, 0)):,}**  \nView stocks →"
+            if st.button(label, key=f"sig_{signal}", use_container_width=True):
+                st.session_state.signal_view = signal
+                st.session_state.pop("signal_search", None)
+                st.switch_page(PG["signals"])
+
+
+def page_signals():
+    allv = get_all()
+    if st.button("← Back to Market", key="signal_back"):
+        st.switch_page(PG["home"])
+    counts = allv["Signal"].value_counts()
+    chosen = st.segmented_control(
+        "Signal", list(SIGNALS), default=st.session_state.get("signal_view") or "Buy", label_visibility="collapsed",
+        format_func=lambda x: f"{SIGNALS[x][0]} {SIGNALS[x][1]} ({int(counts.get(x, 0)):,})")
+    chosen = chosen or st.session_state.get("signal_view") or "Buy"
+    st.session_state.signal_view = chosen
+    icon, title, meaning = SIGNALS[chosen]
+    view = allv[allv["Signal"] == chosen]
+    st.title(f"{icon} {title}: {len(view):,} stocks")
+    st.caption(meaning)
+    query = st.text_input("Search this list", placeholder="Search a company, symbol or sector",
+                          key="signal_search", label_visibility="collapsed")
+    if query:
+        view = view[view["Stock"].str.contains(query, case=False, regex=False)
+                    | view["Ticker"].str.contains(query, case=False, regex=False)
+                    | view["Sector"].str.contains(query, case=False, regex=False)]
+    if view.empty:
+        st.info("No stocks to show.")
+        return
+    # AI-scored stocks first, then the most traded
+    view = view.assign(_ai=view["Basis"] == "AI + price rules").sort_values(
+        ["_ai", "Value traded (Cr/day)"], ascending=False, na_position="last").reset_index(drop=True)
+    table = pd.DataFrame({
+        "Company": view["Stock"], "Price (₹)": view["Price"], "Today": view["Day change"] * 100,
+        "Why": view["Why"], "Buy from (₹)": view["Buy from"], "Sell for profit (₹)": view["Sell target"],
+        "Stop-loss (₹)": view["Stop-loss"], "Basis": view["Basis"]})
+    config = {c: st.column_config.NumberColumn(format="%.2f") for c in table.columns if "₹" in c}
+    config["Today"] = st.column_config.NumberColumn(format="%+.2f%%")
+    config["Company"] = st.column_config.TextColumn(width=140 if ui.is_phone() else None)
+    event = st.dataframe(table, hide_index=True, width="stretch", height=420, column_config=config,
+                         column_order=ui.columns_for_phone("Company", "Price (₹)", "Today", "Why"),
+                         on_select="rerun", selection_mode="single-row", key=f"signal_table_{chosen}_{query}")
+    if event.selection.rows and event.selection.rows[0] < len(view):
+        row = view.iloc[event.selection.rows[0]]
+        if st.button(f"Open full plan for {row['Stock']} →", type="primary", key="signal_open"):
+            open_stock(row["Ticker"])
+    else:
+        st.caption("Tip: tick a row to open that stock's full plan. A signal is an idea to study, not advice.")
 
 
 def rescan_section():
@@ -270,7 +342,7 @@ def rescan_section():
     when = f"{updated:%d %b %Y, %I:%M %p} IST" if updated else "an earlier time"
     if state == "open":
         if running:
-            st.info("🔄 The market is open. Scanning current prices now (about 2 minutes). You can keep using "
+            st.info("🔄 The market is open. Scanning current prices now (main stocks first, usually within a minute). You can keep using "
                     "the site; this page updates by itself when the scan finishes.")
         elif st.session_state.get("rescan_version") not in (None, market.data_version()):
             st.success(f"✅ Scan complete. Market data updated {when}.")
@@ -294,6 +366,7 @@ def rescan_section():
 
 def page_market():
     st.title("All NSE stocks: prices & signals")
+    ui.terms("signal", "buy range", "target", "stop loss")
     allv = get_all()
     st.caption(f"{len(allv):,} actively traded NSE companies · latest prices for {allv['As of'].max():%d %b %Y}. "
                "Tiny, rarely-traded stocks are left out.")
@@ -357,6 +430,7 @@ def page_market():
 
 def page_stock():
     st.title("Stock plan")
+    ui.terms("signal", "buy range", "target", "stop loss", "atr", "rsi", "health score")
     allv = get_all()
     tickers = list(allv["Ticker"])
     label = {t: f"{n}  ({t.replace('.NS', '')})" for t, n in zip(allv["Ticker"], allv["Stock"])}
@@ -491,6 +565,7 @@ def holdings_view(allv, hold):
 
 def page_buys():
     st.title("Your buys")
+    ui.terms("target", "stop loss", "signal", "diversification")
     st.caption("Add the stocks you bought. We track them live and tell you if each one may rise or fall, "
                "and when to sell. Any NSE stock works.")
     allv = get_all()
@@ -590,7 +665,7 @@ def ai_tab():
         st.markdown(f"<div class='step'><div class='n'>{i}</div><div><h4>{h}</h4><p>{p}</p></div></div>",
                     unsafe_allow_html=True)
     st.info("Buy ranges, targets and stop-losses come from simple volatility rules (ATR), not from the AI. "
-            "The AI only provides the 'chance of rising tomorrow'. The market scan refreshes every 10 minutes "
+            "The AI only provides the 'chance of rising tomorrow'. The most traded stocks refresh every 10 minutes "
             "while the market is open.")
 
 
@@ -607,6 +682,7 @@ def feature_page(fn, title, icon, path):
 
 PG = {
     "home": st.Page(page_home, title="Market today", icon="🌤️", url_path="home", default=True),
+    "signals": st.Page(page_signals, title="Signal list", icon="🚦", url_path="signals"),
     "market": st.Page(page_market, title="All stocks", icon="💹", url_path="market"),
     "stock": st.Page(page_stock, title="Stock plan", icon="🔍", url_path="stock"),
     "compare": feature_page(features.page_compare, "Compare", "⚖️", "compare"),
@@ -618,9 +694,15 @@ PG = {
     "learn": st.Page(page_learn, title="Learn", icon="📘", url_path="learn"),
 }
 # short names for the navigation bar
-NAV = {"home": "Market", "market": "Stocks", "stock": "Plan", "compare": "Compare", "activity": "Alerts",
-       "simulator": "Simulator", "buys": "My buys", "practice": "Practice", "accuracy": "Accuracy",
-       "learn": "Learn"}
+# main menu -> the pages inside it
+MENU = {
+    "Market": ("🌤️", {"home": "Market today"}),
+    "Stocks": ("💹", {"market": "All stocks", "stock": "Stock plan"}),
+    "Analyse": ("📊", {"compare": "Compare", "activity": "Alerts", "simulator": "Simulator",
+                       "accuracy": "AI accuracy"}),
+    "Portfolio": ("🧺", {"buys": "My buys", "practice": "Practice"}),
+    "Learn": ("📘", {"learn": "Learn"}),
+}
 nav = st.navigation(list(PG.values()), position="hidden")
 
 with st.container(key="glass_top"):
@@ -631,20 +713,38 @@ with st.container(key="glass_top"):
         c1, c2 = st.columns([3, 1])
         c1.markdown(f"<div class='user-chip'>👤 {USER}</div>", unsafe_allow_html=True)
         if c2.button("Log out", use_container_width=True):
-            for k in ("user", "chat", "sel", "notified", "rescan", "rescan_version"):
+            for k in ("user", "chat", "sel", "notified", "rescan", "rescan_version", "signal_view",
+                      "guide_hidden"):
                 st.session_state.pop(k, None)
             st.rerun()
 
-with st.container(key="glass_nav", horizontal=True, horizontal_alignment="distribute", gap=None):
-    for key, text in NAV.items():
-        st.page_link(PG[key], label=text, icon=PG[key].icon, width="content")
-# highlight the page being viewed
 current = next((k for k, p in PG.items() if p.title == nav.title), "home")
-st.markdown(f"<style>.st-key-glass_nav [data-testid='stElementContainer']:nth-of-type({list(NAV).index(current) + 1}) a "
-            "{background:linear-gradient(90deg,#8a6a24,#7c4ddb 60%,#4f62d9) !important;"
-            "box-shadow:0 4px 18px rgba(233,199,123,.38);}"
-            f".st-key-glass_nav [data-testid='stElementContainer']:nth-of-type({list(NAV).index(current) + 1}) a p "
-            "{color:#fff !important;}</style>", unsafe_allow_html=True)
+current = "home" if current == "signals" else current    # the signal lists belong to the Market page
+group = next(name for name, (_, pages) in MENU.items() if current in pages)
+
+with st.container(key="glass_nav", horizontal=True, horizontal_alignment="distribute", gap=None):
+    for name, (icon, pages) in MENU.items():
+        st.page_link(PG[next(iter(pages))], label=name, icon=icon, width="content")
+inside = MENU[group][1]
+if len(inside) > 1:
+    with st.container(key="sub_nav", horizontal=True, gap="small"):
+        for key, text in inside.items():
+            st.page_link(PG[key], label=text, icon=PG[key].icon, width="content")
+
+
+def highlight(box, position, style):
+    """CSS that marks the menu item for the page being viewed."""
+    item = f".st-key-{box} [data-testid='stElementContainer']:nth-of-type({position}) a"
+    return f"{item}{{{style}}} {item} p{{color:#fff !important;}}"
+
+
+css = highlight("glass_nav", list(MENU).index(group) + 1,
+                "background:linear-gradient(90deg,#8a6a24,#7c4ddb 60%,#4f62d9) !important;"
+                "box-shadow:0 4px 18px rgba(233,199,123,.38);")
+if len(inside) > 1:
+    css += highlight("sub_nav", list(inside).index(current) + 1,
+                     "background:rgba(233,199,123,.20) !important;border-color:#e9c77b !important;")
+st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
 st.session_state.shown_version = market.data_version()
 auto_refresh()
 try:

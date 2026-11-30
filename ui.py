@@ -5,6 +5,8 @@ from urllib.parse import quote
 import pandas as pd
 import streamlit as st
 
+from chatbot import GLOSSARY
+
 LOGO_SVG = (
     "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'>"
     "<defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'>"
@@ -325,6 +327,43 @@ div[data-testid="stPopoverBody"] {{background:rgba(17,14,34,.97); border-color:r
 .mover .move strong {{display:block; font-size:1.12rem; color:var(--c);}}
 .mover .move small {{color:#a9a2c8; font-size:.75rem;}}
 
+/* ---------- the signal boxes: whole box is the button ---------- */
+.st-key-sig_Buy {{--rgb:74,222,128;}} .st-key-sig_Wait {{--rgb:250,204,21;}} .st-key-sig_Sell {{--rgb:248,113,113;}}
+.st-key-sig_Buy button, .st-key-sig_Wait button, .st-key-sig_Sell button {{
+  min-height:8.2rem; justify-content:flex-start; padding:1rem 1.2rem; border-radius:16px !important;
+  border:1px solid rgba(var(--rgb),.45) !important; border-left:5px solid rgb(var(--rgb)) !important;
+  background:linear-gradient(135deg,rgba(var(--rgb),.17),rgba(14,14,32,.72) 70%) !important;}}
+.st-key-sig_Buy button p, .st-key-sig_Wait button p, .st-key-sig_Sell button p {{
+  text-align:left; line-height:1.5; font-size:.95rem; color:#d9d3ee;}}
+.st-key-sig_Buy button strong, .st-key-sig_Wait button strong, .st-key-sig_Sell button strong {{
+  display:inline-block; font-size:2rem; line-height:1.25; color:#fff;}}
+.st-key-sig_Buy button:hover, .st-key-sig_Wait button:hover, .st-key-sig_Sell button:hover {{
+  transform:translateY(-4px); box-shadow:0 14px 32px rgba(3,2,12,.55), 0 0 26px rgba(var(--rgb),.35) !important;
+  border-color:rgb(var(--rgb)) !important;}}
+
+/* ---------- chart headlines ---------- */
+.headline {{font-size:1.7rem; font-weight:800; margin:.5rem 0 .7rem;}}
+.headline span {{font-size:1rem; font-weight:500; color:#d9d3ee; margin-left:.5rem;}}
+.tally {{display:grid; grid-template-columns:repeat(4,1fr); gap:.7rem; margin:.4rem 0 .8rem;}}
+.tally div {{border:1px solid rgba(233,199,123,.17); border-radius:14px; padding:.7rem 1rem;
+  background:rgba(17,14,34,.6);}}
+.tally .g {{border-color:rgba(74,222,128,.55); background:rgba(74,222,128,.12);}} .tally .g b {{color:#4ade80;}}
+.tally .r {{border-color:rgba(248,113,113,.55); background:rgba(248,113,113,.12);}} .tally .r b {{color:#f87171;}}
+.tally b {{display:block; font-size:1.45rem;}} .tally span {{color:#d9d3ee; font-size:.85rem;}}
+@media (max-width:760px) {{ .tally {{grid-template-columns:1fr 1fr;}} .headline {{font-size:1.35rem;}}
+  .headline span {{display:block; margin:0; font-size:.85rem;}} }}
+
+/* ---------- second menu row and the starter guide ---------- */
+.st-key-sub_nav {{justify-content:center; flex-wrap:wrap; margin:-.2rem 0 .3rem;}}
+.st-key-sub_nav a {{border:1px solid rgba(233,199,123,.2); border-radius:99px; padding:.25rem .85rem;
+  background:rgba(26,22,48,.65);}}
+.st-key-sub_nav a:hover {{border-color:#e9c77b;}}
+.st-key-sub_nav a p {{font-size:.84rem; font-weight:600; color:#d9d3ee; white-space:nowrap;}}
+.guide {{min-height:4.4rem;}} .guide b {{display:block; color:#f3d99b;}}
+.guide span {{color:#c9c3e0; font-size:.87rem;}}
+@media (max-width:760px) {{ .guide {{min-height:0;}} .st-key-sub_nav a {{padding:.2rem .65rem;}}
+  .st-key-sub_nav a p {{font-size:.76rem;}} }}
+
 /* ---------- tables and tabs in text pages ---------- */
 [data-testid="stMarkdownContainer"] table {{width:100%; border-collapse:collapse; font-size:.9rem;}}
 [data-testid="stMarkdownContainer"] th {{background:rgba(233,199,123,.12); color:#f3d99b; text-align:left;}}
@@ -476,7 +515,7 @@ def stock_card(row):
     return (f"<div class='card'>{chip(row['Signal'])}<h4>{row['Stock']}</h4>"
             f"<div class='tick'>NSE: {row['Ticker'].replace('.NS', '')}</div>"
             f"<div class='price'>{inr(row['Price'])}</div>"
-            f"<div class='sub'>Closing price on {row['As of']:%d %b %Y}</div>"
+            f"<div class='sub'>Price on {row['As of']:%d %b %Y}</div>"
             f"<div class='row'><span>Good price to buy</span><b>{inr(row['Buy from'])} – {inr(row['Buy up to'])}</b></div>"
             f"<div class='row'><span>Sell for profit at</span><b class='up'>{inr(row['Sell target'])}</b></div>"
             f"<div class='row'><span>Sell to limit loss at</span><b class='down'>{inr(row['Stop-loss'])}</b></div>"
@@ -568,10 +607,16 @@ def movers(df, rising):
                 f"<div><b>{title}</b><span>{sub}</span></div></div>{rows}</div>", unsafe_allow_html=True)
 
 
+def terms(*words):
+    """A fold-out box explaining the share-market words used on the current page."""
+    with st.expander("❓ What do these words mean?"):
+        st.markdown("\n".join(f"- {GLOSSARY[w]}" for w in words))
+
+
 def footer():
     st.markdown("<div class='footer'><b>MarketLens</b> is a student machine-learning project. It is "
                 "<b>not</b> investment advice and not registered with SEBI. Prices come from Yahoo Finance "
-                "(end of day, may be delayed). Buy zones, targets and stop-losses are rule-of-thumb levels based on "
+                "and can be delayed. While the market is open, the most traded stocks refresh every 10 minutes. Buy zones, targets and stop-losses are rule-of-thumb levels based on "
                 "recent price movement; AI models here are right only about 50% of the time. You can lose money "
                 "in shares &mdash; invest only what you can afford to lose and talk to a SEBI-registered advisor.</div>",
                 unsafe_allow_html=True)

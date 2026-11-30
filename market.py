@@ -5,11 +5,11 @@ Tier 2 (Nifty 50 + any stock you open): the ML models from core.py -> chance of 
 """
 import io
 import logging
+import sqlite3
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
-from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -18,6 +18,7 @@ import ta
 import yfinance as yf
 
 import tracker
+from auth import DB
 
 from core import (CACHE, IST, NAMES, REFRESH_SECONDS, SECTORS, keep_only, last_close, latest, market_open,
                   rank_all, save_atomic)
@@ -26,6 +27,8 @@ log = logging.getLogger(__name__)
 
 EQUITY_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 CHUNK = 150
+QUICK_COUNT = 300                    # most traded stocks, refreshed every cycle
+FULL_MARK = CACHE / "full_scan.txt"  # touched whenever the whole market has been scanned
 
 
 def universe():
@@ -105,7 +108,7 @@ def _chunk(syms, names):
     return out
 
 
-def scan_all(force=False, progress=None, workers=3):
+def scan_all(force=False, progress=None, workers=3, only=None):
     """Return the last saved scan straight away. Scan every NSE equity only if forced or none exists."""
     saved = latest("scan")
     if saved and not force:
@@ -115,6 +118,11 @@ def scan_all(force=False, progress=None, workers=3):
     names = dict(zip(u["SYMBOL"], u["NAME OF COMPANY"].str.title()))
     names.update({t.replace(".NS", ""): n for t, n in NAMES.items()})
     syms = list(u["SYMBOL"])
+    old = pd.read_pickle(saved) if saved else None
+    if only is not None and old is not None:     # quick refresh: these symbols only, the rest stay as saved
+        syms = [s for s in syms if s in only]
+    else:
+        only = None
     chunks = [syms[i:i + CHUNK] for i in range(0, len(syms), CHUNK)]
     rows, done = [], 0
     with ThreadPoolExecutor(max_workers=workers) as ex:
@@ -124,12 +132,46 @@ def scan_all(force=False, progress=None, workers=3):
             if progress:
                 progress(done / len(chunks))
     # a scan with many stocks missing (offline, or Yahoo blocking us) must not replace a good one
-    if not rows or (saved and len(rows) < 0.8 * len(pd.read_pickle(saved))):
+    expected = 0 if old is None else len(old) if only is None else int(old["Ticker"].isin(
+        [f"{s}.NS" for s in syms]).sum())
+    if not rows or len(rows) < 0.8 * expected:
         raise RuntimeError("Market scan incomplete: could not download enough stocks.")
-    df = pd.DataFrame(rows).sort_values("Value traded (Cr/day)", ascending=False).reset_index(drop=True)
+    df = pd.DataFrame(rows)
+    if only is not None:
+        df = pd.concat([df, old[~old["Ticker"].isin(df["Ticker"])]], ignore_index=True)
+    df = df.sort_values("Value traded (Cr/day)", ascending=False).reset_index(drop=True)
     save_atomic(f, df.to_pickle)
     keep_only(f, "scan")
+    if only is None:
+        FULL_MARK.touch()
     return df
+
+
+def main_symbols():
+    """Stocks worth refreshing often: the most traded, the Nifty 50 and anything a user holds."""
+    saved = latest("scan")
+    if saved is None:
+        return None
+    top = pd.read_pickle(saved).nlargest(QUICK_COUNT, "Value traded (Cr/day)")["Ticker"]
+    wanted = set(top) | set(NAMES)
+    try:
+        with sqlite3.connect(DB) as c:
+            for table in ("holdings", "paper_trades"):
+                if c.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
+                    wanted |= {t for (t,) in c.execute(f"SELECT ticker FROM {table}")}
+    except sqlite3.Error:
+        log.exception("Could not read holdings; refreshing without them")
+    return {t.replace(".NS", "") for t in wanted}
+
+
+def _full_scan_due():
+    """Once a day, and once more after the close so every stock has its closing price."""
+    if not FULL_MARK.exists():
+        return True
+    done = FULL_MARK.stat().st_mtime
+    if market_open():
+        return datetime.fromtimestamp(done, IST).date() != datetime.now(IST).date()
+    return done < last_close()
 
 
 def live_quotes(tickers):
@@ -173,14 +215,18 @@ def _due():
         return False
     if market_open():  # every 10 minutes, counted from the start of the previous refresh
         return bool(_started) or now - min(saved) >= REFRESH_SECONDS
-    return min(saved) < last_close()  # closed: only until the closing prices are saved
+    return min(saved) < last_close() or _full_scan_due()  # closed: only until closing prices are saved
 
 
 def _refresh():
-    for name, build in (("scan", partial(scan_all, workers=1)),  # one batch at a time: app stays responsive
-                        ("rank", partial(rank_all, force=True))):
+    """Fastest first, so the pages people look at are updated within seconds."""
+    jobs = [("main stocks", lambda: scan_all(force=True, workers=2, only=main_symbols())),
+            ("AI ranking", lambda: rank_all(force=True))]
+    if _full_scan_due():  # one batch at a time: the app stays responsive while this runs
+        jobs.append(("whole market", lambda: scan_all(force=True, workers=1)))
+    for name, job in jobs:
         try:
-            build(force=True) if name == "scan" else build()
+            job()
         except Exception:
             log.exception("Background refresh of %s failed; keeping the old data", name)
     try:

@@ -237,6 +237,7 @@ def news(app, allv, row):
 # ------------------------------------------------------------------ compare
 def page_compare(app):
     st.title("Compare stocks")
+    ui.terms("pe ratio", "market cap", "volatility", "beta", "rsi", "health score")
     st.caption("Put two or three companies side by side.")
     allv = app.get_all()
     label = _labels(allv)
@@ -325,6 +326,7 @@ def notify(app):
 
 def page_activity(app):
     st.title("Unusual activity")
+    ui.terms("volume", "volatility")
     st.caption("Stocks behaving very differently from their own recent history.")
     allv = app.get_all()
     found = unusual_table(allv)
@@ -376,6 +378,7 @@ def page_activity(app):
 # ------------------------------------------------------------------ scenario simulator
 def page_simulator(app):
     st.title("Market simulator")
+    ui.terms("nifty", "beta", "volatility")
     st.caption("Ask \"what if?\" and see how stocks have tended to react in similar conditions.")
     allv = app.get_all()
     label = _labels(allv)
@@ -431,6 +434,7 @@ def page_simulator(app):
 # ------------------------------------------------------------------ practice portfolio
 def page_practice(app):
     st.title("Practice portfolio")
+    ui.terms("nifty", "diversification", "volatility")
     st.caption("Paper trading: invest virtual money and watch what happens. No real money is used.")
     allv = app.get_all()
     label = _labels(allv)
