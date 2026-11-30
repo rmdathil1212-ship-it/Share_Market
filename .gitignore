@@ -1,0 +1,4 @@
+.streamlit/secrets.toml
+users.db
+data_cache/
+__pycache__/

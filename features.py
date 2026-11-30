@@ -14,6 +14,7 @@ import portfolio
 import sentiment
 import tracker
 import ui
+from core import holding_view
 
 
 @dataclass
@@ -82,7 +83,70 @@ def _labels(allv):
     return {t: f"{n}  ({t.replace('.NS', '')})" for t, n in zip(allv["Ticker"], allv["Stock"])}
 
 
+@st.cache_data(show_spinner=False, ttl=600)
+def cached_target_history(ticker, up, down):
+    return insights.target_history(insights.price_data(ticker), up, down)
+
+
 # ------------------------------------------------------------------ stock page sections
+def plan_extras(app, row):
+    """Below the price plan: how it is calculated, your own position, and how often such a plan worked before."""
+    price, atr = row["Price"], row["ATR"]
+    up, down = row["Sell target"] / price - 1, row["Stop-loss"] / price - 1
+    with st.expander("How are these prices worked out?"):
+        st.markdown(
+            f"This stock normally moves about **{ui.inr(atr)} a day** (called ATR, the 14-day average range).\n"
+            f"- **Sell for profit** = today's price + 3 × that move = {ui.inr(price)} + {ui.inr(3 * atr)} = "
+            f"**{ui.inr(row['Sell target'])}** ({up:+.1%})\n"
+            f"- **Stop-loss** = today's price − 2 × that move = {ui.inr(price)} − {ui.inr(2 * atr)} = "
+            f"**{ui.inr(row['Stop-loss'])}** ({down:+.1%})\n\n"
+            "It is a fixed rule that sizes the possible gain at 1.5 times the possible loss. It is **not** a "
+            "prediction that the price will rise. You are in **profit** when the price is above what you paid, and "
+            "in **loss** when it is below.")
+
+    mine = portfolio.listing(app.user)
+    mine = mine[mine["ticker"] == row["Ticker"]]
+    if len(mine):
+        qty = float(mine["qty"].sum())
+        paid = float((mine["qty"] * mine["buy_price"]).sum() / qty)
+        hv = holding_view(row, paid)
+        gain = (price - paid) * qty
+        ui.section("Your position", "From the stocks you added in My buys.")
+        a, b, c = st.columns(3)
+        a.metric("Your average buy price", ui.inr(paid), f"{qty:g} shares", delta_color="off")
+        b.metric("In profit" if gain > 0 else "In loss" if gain < 0 else "Break-even",
+                 f"{'+' if gain >= 0 else '−'}{ui.inr(abs(gain))}", f"{hv['pl_pct']:+.1%}")
+        c.metric("Plan says", hv["verdict"])
+        st.markdown(f"{hv['msg']} Because you paid {ui.inr(paid)}, **your** sell-for-profit price is "
+                    f"**{ui.inr(hv['target'])}** and **your** stop-loss is **{ui.inr(hv['stop'])}**.")
+
+    ui.section("How often was a plan like this reached?",
+               f"Past cases of a {up:.1%} rise compared with a {-down:.1%} fall.")
+    try:
+        history = cached_target_history(row["Ticker"], round(float(up), 4), round(float(down), 4))
+    except Exception:
+        history = None
+    if history is None:
+        st.info("This stock doesn't have enough price history to measure this.")
+        return
+    for col, h in zip(st.columns(len(history["rows"])), history["rows"]):
+        with col:
+            st.metric(f"Within {h['period']}", f"{h['target']:.0%}", "reached sell price first", delta_color="off")
+            st.caption(f"Stop-loss first: **{h['stop']:.0%}** · Neither yet: **{h['neither']:.0%}**")
+    last = history["rows"][-1]
+    typical = ""
+    if last["typical_days"] is not None:
+        typical = (f" When the sell price was reached within {last['period']}, half of those cases took "
+                   f"<b>{last['typical_days']:.0f} trading days or fewer</b>.")
+    which = ("the stop-loss was hit <b>more often</b> than the sell price" if last["stop"] > last["target"]
+             else "the sell price was reached <b>more often</b> than the stop-loss")
+    ui.simple(f"Looking back over {last['period']}, {which}.{typical}")
+    st.caption(f"Measured on daily prices since {history['since']:%b %Y}, treating every day as a possible purchase "
+               "regardless of the signal then. Trading costs are not included. This is history, not a forecast, and "
+               "it cannot say when or whether the price will reach your level.")
+
+
+# ------------------------------------------------------------------ stock page sections (tabs)
 def brain(app, allv, row):
     name = row["Stock"]
     try:
@@ -112,7 +176,7 @@ def brain(app, allv, row):
         fig = px.bar(d, x="Influence", y="Indicator", color="Direction", orientation="h",
                      color_discrete_map={"Towards rise": "#4ade80", "Towards fall": "#f87171"})
         fig.update_layout(height=320, yaxis_title="", xaxis_title="")
-        st.plotly_chart(ui.style_fig(fig), width="stretch")
+        ui.chart(fig)
     st.caption("These explanations come from fixed rules applied to price and volume data. They describe patterns, "
                "not proven causes. Ask the chat assistant, for example: \"Why is TCS falling?\" or "
                "\"What are the risks of Infosys?\"")
@@ -235,7 +299,7 @@ def page_compare(app):
     prices = pd.DataFrame({r["Stock"]: insights.price_data(r["Ticker"])["Close"] for r, *_ in data})
     prices = prices.iloc[-insights.TRADING_DAYS:].dropna()
     fig = px.line(prices / prices.iloc[0] * 100, labels={"value": "Value of ₹100", "index": "", "variable": ""})
-    st.plotly_chart(ui.style_fig(fig), width="stretch")
+    ui.chart(fig)
     st.caption("Past returns do not predict future returns. Health score is our own analytical score.")
 
 
@@ -297,7 +361,9 @@ def page_activity(app):
     shown = view.assign(**{"Day change": view["Day change"] * 100})
     ev = st.dataframe(shown[["Stock", "Price", "Day change", "What is unusual"]], hide_index=True, width="stretch",
                       height=480, on_select="rerun", selection_mode="single-row",
-                      column_config={"Price": st.column_config.NumberColumn("Price (₹)", format="%.2f"),
+                      column_order=ui.columns_for_phone("Stock", "Day change", "What is unusual"),
+                      column_config={"Stock": st.column_config.TextColumn(width=120 if ui.is_phone() else None),
+                                     "Price": st.column_config.NumberColumn("Price (₹)", format="%.2f"),
                                      "Day change": st.column_config.NumberColumn("Today", format="%+.2f%%"),
                                      "What is unusual": st.column_config.TextColumn(width="large")})
     if ev.selection.rows:
@@ -346,8 +412,9 @@ def page_simulator(app):
                  color_continuous_scale=["#f87171", "#475569", "#4ade80"], color_continuous_midpoint=0,
                  labels={"Estimated move": "Estimated move (%)"})
     fig.update_layout(coloraxis_showscale=False, height=360)
-    st.plotly_chart(ui.style_fig(fig), width="stretch")
-    st.dataframe(d, hide_index=True, width="stretch", column_config={
+    ui.chart(fig)
+    st.dataframe(d, hide_index=True, width="stretch",
+                 column_order=ui.columns_for_phone("Stock", "Estimated price", "Estimated move"), column_config={
         "Price now": st.column_config.NumberColumn("Price now (₹)", format="%.2f"),
         "Estimated price": st.column_config.NumberColumn("Estimated price (₹)", format="%.2f"),
         "Estimated move": st.column_config.NumberColumn(format="%+.1f%%"),
@@ -414,7 +481,8 @@ def page_practice(app):
     ui.section("Your virtual holdings")
     st.dataframe(d.assign(Return=d["Return"] * 100, Nifty=d["Nifty"] * 100)[
         ["Stock", "Added", "Invested", "Buy price", "Price", "Value", "P/L", "Return", "Nifty"]],
-        hide_index=True, width="stretch", column_config={
+        hide_index=True, width="stretch", column_order=ui.columns_for_phone("Stock", "Value", "P/L", "Return"),
+        column_config={
             "Invested": st.column_config.NumberColumn("Invested (₹)", format="%.0f"),
             "Buy price": st.column_config.NumberColumn("Buy price (₹)", format="%.2f"),
             "Price": st.column_config.NumberColumn("Price now (₹)", format="%.2f"),
@@ -449,12 +517,12 @@ def page_practice(app):
     with left:
         st.caption("If you had held today's mix for the past year (hypothetical), against the Nifty 50.")
         fig = px.line(risk["history"], labels={"value": "Growth of ₹1", "index": "", "variable": ""})
-        st.plotly_chart(ui.style_fig(fig), width="stretch")
+        ui.chart(fig)
     with right:
         st.caption("Money by sector")
         fig = go.Figure(go.Pie(labels=risk["sectors"].index, values=risk["sectors"].values, hole=.6))
         fig.update_layout(height=320)
-        st.plotly_chart(ui.style_fig(fig), width="stretch")
+        ui.chart(fig)
 
 
 # ------------------------------------------------------------------ accuracy tracker
@@ -494,6 +562,7 @@ def page_accuracy(app):
                 "Result": np.where(df["went_up"].isna(), "—",
                                    np.where((df["p_up"] > 0.5) == (df["went_up"] == 1), "✅ Right", "❌ Wrong"))}),
                 hide_index=True, width="stretch",
+                column_order=ui.columns_for_phone("Stock", "Data from", "Predicted", "Result"),
                 column_config={"Chance of rising": st.column_config.NumberColumn(format="%.0f%%")})
     ui.section("Backtest (past test, not the live record)",
                "Each model was trained on data before 2023 and tested on 2023 onward.")

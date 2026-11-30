@@ -29,7 +29,9 @@ def register(username, password):
     salt = os.urandom(16)
     try:
         with _conn() as c:
-            c.execute("INSERT INTO users VALUES (?,?,?)", (username, salt, _hash(password, salt)))
+            # columns are named because some databases have an extra, unused email column
+            c.execute("INSERT INTO users (username, salt, hash) VALUES (?,?,?)",
+                      (username, salt, _hash(password, salt)))
     except sqlite3.IntegrityError:
         return False, "Username already taken."
     return True, "Account created. You can log in now."

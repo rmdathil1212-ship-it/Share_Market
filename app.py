@@ -8,6 +8,7 @@ import streamlit as st
 
 import auth
 import features
+import guide
 import market
 import portfolio
 import ui
@@ -39,10 +40,16 @@ def login_page():
         st.write("")
         with st.container(border=True):
             st.markdown("### Welcome 👋")
-            tab_in, tab_up = st.tabs(["Log in", "Create free account"])
+            created = st.session_state.pop("account_created", None)
+            if created:   # a new account was just made: switch to the log-in tab with the name filled in
+                st.session_state.auth_tab = "Log in"
+                st.session_state.login_name = created
+            tab_in, tab_up = st.tabs(["Log in", "Create free account"], key="auth_tab", on_change="rerun")
             with tab_in:
+                if created:
+                    st.success(f"Account **{created}** created. Enter your password to log in.")
                 with st.form("login"):
-                    u = st.text_input("Username")
+                    u = st.text_input("Username", key="login_name")
                     p = st.text_input("Password", type="password")
                     if st.form_submit_button("Log in", type="primary", use_container_width=True):
                         if auth.login(u, p):
@@ -55,7 +62,10 @@ def login_page():
                     p = st.text_input("Choose a password", type="password", help="At least 6 characters")
                     if st.form_submit_button("Sign up", type="primary", use_container_width=True):
                         ok, msg = auth.register(u, p)
-                        (st.success if ok else st.error)(msg)
+                        if ok:
+                            st.session_state.account_created = u.strip().lower()
+                            st.rerun()
+                        st.error(msg)
         st.caption("Educational project. Not investment advice.")
     ui.footer()
 
@@ -205,7 +215,7 @@ def page_home():
         fig = go.Figure(go.Scatter(x=h.index, y=h.values, line=dict(color="#e9c77b", width=2), fill="tozeroy",
                                    fillcolor="rgba(233,199,123,.09)"))
         fig.update_yaxes(range=[h.min() * 0.97, h.max() * 1.02])
-        st.plotly_chart(ui.style_fig(fig), width="stretch")
+        ui.chart(fig)
     with r:
         ui.section("Which areas are moving?", "Average change today by sector (Nifty 50 stocks).")
         sec = mo["sectors"].copy()
@@ -214,7 +224,7 @@ def page_home():
                      color="Today", color_continuous_scale=["#f87171", "#475569", "#4ade80"],
                      color_continuous_midpoint=0, labels={"Today": "% change today", "Sector": ""})
         fig.update_layout(coloraxis_showscale=False, height=360)
-        st.plotly_chart(ui.style_fig(fig), width="stretch")
+        ui.chart(fig)
 
     g, lo = st.columns(2, gap="large")
     with g:
@@ -239,10 +249,47 @@ def page_home():
     c.metric("🔴 Sell / avoid", int(s.get("Sell", 0)))
     st.warning("The AI is right about 50% of the time on next-day moves, close to a coin flip. "
                "Treat every signal as an idea to study, not a promise of profit.")
-    if st.button("🔄 Re-scan the market now"):
-        st.cache_data.clear()
-        rank_all(force=True)
-        st.rerun()
+    rescan_section()
+
+
+def rescan_section():
+    """Re-scan while the market trades; otherwise say it is closed and show the last saved list."""
+    if st.button("🔄 Re-scan the market now", type="primary"):
+        st.session_state.rescan_version = market.data_version()   # to tell whether new data arrived
+        with st.spinner("Checking whether the market is open..."):
+            if market.is_open_now():
+                market.refresh_in_background(force=True)
+                st.session_state.rescan = "open"
+            else:
+                st.session_state.rescan = "closed"
+    state = st.session_state.get("rescan")
+    if not state:
+        return
+    running = market.refresh_in_background()
+    updated = market.updated_at()
+    when = f"{updated:%d %b %Y, %I:%M %p} IST" if updated else "an earlier time"
+    if state == "open":
+        if running:
+            st.info("🔄 The market is open. Scanning current prices now (about 2 minutes). You can keep using "
+                    "the site; this page updates by itself when the scan finishes.")
+        elif st.session_state.get("rescan_version") not in (None, market.data_version()):
+            st.success(f"✅ Scan complete. Market data updated {when}.")
+        else:
+            st.warning(f"The scan could not get new data. Showing the list last updated {when}. "
+                       "Please try again in a few minutes.")
+        return
+    st.session_state.pop("rescan_version", None)
+    st.warning(f"🔒 **The market is closed now.** NSE trades Monday to Friday, 9:15 AM to 3:30 PM IST, except "
+               f"holidays. Below is the last updated list ({when})."
+               + (" The latest closing prices are still being fetched." if running else ""))
+    allv = cached_all(market.data_version())
+    table = pd.DataFrame({
+        "Company": allv["Stock"], "Symbol": allv["Ticker"].str.replace(".NS", "", regex=False),
+        "Price (₹)": allv["Price"], "Day change": allv["Day change"] * 100, "Signal": allv["Signal"]})
+    st.dataframe(table, hide_index=True, width="stretch", height=420,
+                 column_order=ui.columns_for_phone("Company", "Price (₹)", "Day change", "Signal"),
+                 column_config={"Price (₹)": st.column_config.NumberColumn(format="%.2f"),
+                                "Day change": st.column_config.NumberColumn(format="%+.2f%%")})
 
 
 def page_market():
@@ -294,8 +341,13 @@ def page_market():
     cfg = {c: st.column_config.NumberColumn(format="%.2f") for c in tbl.columns if "₹" in c}
     cfg["Today %"] = st.column_config.NumberColumn(format="%+.2f%%")
     cfg["Chance of rising"] = st.column_config.ProgressColumn(min_value=0, max_value=100, format="%.0f%%")
-    ev = st.dataframe(tbl, hide_index=True, width="stretch", height=560, column_config=cfg,
-                      on_select="rerun", selection_mode="single-row")
+    if ui.is_phone():
+        cfg["Company"] = st.column_config.TextColumn(width=130)
+        cfg["Price (₹)"] = st.column_config.NumberColumn("Price ₹", format="%.2f")
+        cfg["Today %"] = st.column_config.NumberColumn("Today", format="%+.1f%%")
+    ev = st.dataframe(tbl, hide_index=True, width="stretch", height=420 if ui.is_phone() else 560,
+                      column_config=cfg, on_select="rerun", selection_mode="single-row",
+                      column_order=ui.columns_for_phone("Company", "Price (₹)", "Today %", "Signal"))
     if ev.selection.rows:
         r = view.loc[ev.selection.rows[0]]
         st.button(f"Open full plan for {r['Stock']} →", type="primary", on_click=open_stock, args=(r["Ticker"],))
@@ -337,9 +389,11 @@ def page_stock():
         return
     ui.section("Your price plan")
     ui.price_plan(row)
-    ui.simple(f"If you buy near {ui.inr(row['Price'])}, a good plan is to sell when it reaches "
+    ui.simple(f"If you buy near {ui.inr(row['Price'])}, one simple plan is to sell when it reaches "
               f"<b>{ui.inr(row['Sell target'])}</b> (profit) or if it drops to <b>{ui.inr(row['Stop-loss'])}</b> "
-              f"(so a bad trade doesn't hurt you much). Review again in about 1–2 weeks.")
+              f"(so a bad trade doesn't hurt you much). Check it again in 1–2 weeks; the price may not reach "
+              f"either level by then.")
+    features.plan_extras(APP, row)
     ui.section("Where is the price now?", "Compared with its lowest and highest price in the last year.")
     ui.gauge(row["Price"], row["52w low"], row["52w high"],
              f"1-year low {ui.inr(row['52w low'])}", f"1-year high {ui.inr(row['52w high'])}")
@@ -348,7 +402,7 @@ def page_stock():
     fig.add_hline(y=row["Sell target"], line_dash="dot", line_color="#4ade80", annotation_text="Sell for profit")
     fig.add_hline(y=row["Stop-loss"], line_dash="dot", line_color="#f87171", annotation_text="Stop-loss")
     fig.add_hrect(y0=row["Buy from"], y1=row["Buy up to"], fillcolor="#e9c77b", opacity=.15, line_width=0)
-    st.plotly_chart(ui.style_fig(fig), width="stretch")
+    ui.chart(fig)
 
     if pd.isna(row["P(up) next day"]):
         return
@@ -369,7 +423,7 @@ def page_stock():
         with t1:
             st.caption("What ₹1 would have become after trading costs of 0.1% per trade.")
             fig2 = px.line(curves, labels={"value": "Growth of ₹1", "index": "", "variable": ""})
-            st.plotly_chart(ui.style_fig(fig2), width="stretch")
+            ui.chart(fig2)
         with t2:
             st.dataframe(table.style.format({"Accuracy": "{:.1%}", "Final return": "{:+.1%}"}, na_rep="-"),
                          width="stretch")
@@ -432,7 +486,7 @@ def holdings_view(allv, hold):
                  color_continuous_scale=["#f87171", "#475569", "#4ade80"], color_continuous_midpoint=0)
     fig.update_layout(coloraxis_showscale=False, height=300)
     ui.section("Profit / loss by stock")
-    st.plotly_chart(ui.style_fig(fig), width="stretch")
+    ui.chart(fig)
 
 
 def page_buys():
@@ -476,6 +530,23 @@ def page_buys():
 def page_learn():
     st.title("Learn the basics")
     st.caption("Everything you need to understand this site, with no prior knowledge.")
+    basics, works, buying, costs, words, model = st.tabs(
+        ["Basics", "How the market works", "How to buy", "Charges & tax", "Words", "Our AI"])
+    with works:
+        guide.market_works()
+    with buying:
+        guide.how_to_buy()
+    with costs:
+        guide.charges()
+    with basics:
+        basics_tab()
+    with words:
+        words_tab()
+    with model:
+        ai_tab()
+
+
+def basics_tab():
     ui.section("Share market in 4 ideas")
     steps = [("A share is a piece of a company", "Buying a share of Reliance makes you a very small owner of Reliance."),
              ("Price moves every day", "If more people want to buy than sell, the price rises. If more want to sell, it falls."),
@@ -484,6 +555,9 @@ def page_learn():
     for i, (h, p) in enumerate(steps, 1):
         st.markdown(f"<div class='step'><div class='n'>{i}</div><div><h4>{h}</h4><p>{p}</p></div></div>",
                     unsafe_allow_html=True)
+
+
+def words_tab():
     ui.section("Words you will see here")
     gloss = {
         "NSE": "National Stock Exchange - the marketplace where Indian shares are traded.",
@@ -503,6 +577,9 @@ def page_learn():
     }
     for k, v in gloss.items():
         st.markdown(f"**{k}** — {v}")
+
+
+def ai_tab():
     ui.section("How our AI works")
     how = [("Collect data", "10 years of daily prices from Yahoo Finance for 48 big companies, plus the Nifty 50."),
            ("Spot patterns", "Recent returns, trend lines, RSI, MACD, volume and volatility."),
@@ -554,7 +631,7 @@ with st.container(key="glass_top"):
         c1, c2 = st.columns([3, 1])
         c1.markdown(f"<div class='user-chip'>👤 {USER}</div>", unsafe_allow_html=True)
         if c2.button("Log out", use_container_width=True):
-            for k in ("user", "chat", "sel", "notified"):
+            for k in ("user", "chat", "sel", "notified", "rescan", "rescan_version"):
                 st.session_state.pop(k, None)
             st.rerun()
 

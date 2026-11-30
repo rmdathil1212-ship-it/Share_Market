@@ -190,6 +190,18 @@ def _refresh():
         log.exception("Could not update the prediction history")
 
 
+def is_open_now(now=None):
+    """Is the market trading right now? Weekday hours, and on those days Nifty prices must actually be
+    arriving, which catches exchange holidays. If Yahoo can't be reached, the clock alone decides."""
+    now = now or datetime.now(IST)
+    if not market_open(now):
+        return False
+    if (now.hour, now.minute) < (9, 45):   # prices are delayed, so too early to judge a holiday
+        return True
+    tick = live_quotes(["^NSEI"]).get("^NSEI")
+    return tick is None or tick[2].date() == now.date()
+
+
 def refresh_in_background(force=False):
     """Start a refresh if one is due (or forced), without blocking the app. Returns True while one is running."""
     global _job, _started

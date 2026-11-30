@@ -325,13 +325,124 @@ div[data-testid="stPopoverBody"] {{background:rgba(17,14,34,.97); border-color:r
 .mover .move strong {{display:block; font-size:1.12rem; color:var(--c);}}
 .mover .move small {{color:#a9a2c8; font-size:.75rem;}}
 
+/* ---------- tables and tabs in text pages ---------- */
+[data-testid="stMarkdownContainer"] table {{width:100%; border-collapse:collapse; font-size:.9rem;}}
+[data-testid="stMarkdownContainer"] th {{background:rgba(233,199,123,.12); color:#f3d99b; text-align:left;}}
+[data-testid="stMarkdownContainer"] td, [data-testid="stMarkdownContainer"] th {{
+  border:1px solid rgba(233,199,123,.17); padding:.5rem .7rem;}}
+@media (max-width:760px) {{
+  [data-testid="stMarkdownContainer"]:has(table) {{overflow-x:auto;}}
+  [data-testid="stMarkdownContainer"] table {{font-size:.76rem;}}
+  [data-testid="stMarkdownContainer"] td, [data-testid="stMarkdownContainer"] th {{padding:.35rem .4rem;}}
+}}
+
 /* people who ask their computer for less motion get a still page */
 @media (prefers-reduced-motion:reduce) {{
   *, *::before, *::after {{animation:none !important; transition:none !important; scroll-behavior:auto !important;}} }}
 
-@media (max-width:760px) {{ .hero h1 {{font-size:2.1rem;}} .plan {{grid-template-columns:1fr;}} }}
+/* ========== phones and small tablets ========== */
+@media (max-width:760px) {{
+  .block-container {{padding:.6rem .7rem 1rem !important;}}
+  h1 {{font-size:1.6rem !important;}}
+  .hero {{padding:.4rem 0 .2rem;}} .hero h1 {{font-size:1.75rem; margin:.4rem 0 .6rem;}}
+  .hero p {{font-size:.95rem;}}
+  .section-title {{font-size:1.12rem; margin-top:1rem;}} .section-sub {{font-size:.85rem;}}
+  .verdict {{padding:.85rem 1rem;}} .verdict h3 {{font-size:1.2rem;}} .verdict p {{font-size:.9rem;}}
+  .simple {{font-size:.85rem; padding:.6rem .75rem;}}
+  .plan {{grid-template-columns:1fr; gap:.55rem;}}
+  .card:hover, .plan div:hover {{transform:none;}}
+
+  /* header on one line */
+  .st-key-glass_top {{padding:.5rem .7rem;}}
+  .st-key-glass_top [data-testid="stHorizontalBlock"] {{flex-wrap:nowrap !important; align-items:center; gap:.4rem;}}
+  .st-key-glass_top [data-testid="stColumn"] {{min-width:0 !important; width:auto !important; flex:0 0 auto !important;}}
+  .st-key-glass_top [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:first-child {{flex:1 1 0 !important;}}
+  .brand {{gap:.5rem;}} .brand img {{width:32px; height:32px;}} .brand b {{font-size:1.05rem;}}
+  .brand span, .user-chip {{display:none;}}
+  .st-key-glass_top button {{padding:.25rem .7rem; min-height:2rem;}}
+  .st-key-glass_top button p {{font-size:.8rem; white-space:nowrap;}}
+
+  /* navigation: a tidy grid, five per row, icon above the name */
+  .st-key-glass_nav {{display:grid !important; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.15rem !important;
+    padding:.35rem; position:static;}}
+  .st-key-glass_nav [data-testid="stElementContainer"] {{width:100% !important; min-width:0;}}
+  .st-key-glass_nav [data-testid="stPageLink"], .st-key-glass_nav [data-testid="stPageLink"] > div {{width:100%;}}
+  .st-key-glass_nav a {{flex-direction:column !important; justify-content:center; align-items:center;
+    width:100%; min-height:3.2rem; padding:.3rem 0 !important; gap:.1rem !important; margin:0;}}
+  .st-key-glass_nav a span {{margin:0 !important;}}
+  .st-key-glass_nav a p {{font-size:.66rem; text-align:center;}}
+  .st-key-glass_nav a:hover {{transform:none;}}
+
+  /* keep the logo centred, and give every menu item the same fixed height */
+  .st-key-glass_top [data-testid="stMarkdownContainer"] {{margin-bottom:0 !important;}}
+  .st-key-glass_nav [data-testid="stElementContainer"], .st-key-glass_nav [data-testid="stPageLink"],
+  .st-key-glass_nav [data-testid="stPageLink"] > div, .st-key-glass_nav a {{height:3.3rem !important;}}
+  .st-key-glass_nav [data-testid="stElementContainer"] {{margin:0 !important;}}
+  [data-testid="stMetricDelta"], [data-testid="stMetricDelta"] * {{white-space:normal !important;
+    overflow:visible !important; text-overflow:clip !important; max-width:100%;}}
+  [data-testid="stMetricDelta"], [data-testid="stMetricDelta"] div {{height:auto !important;}}
+  .feat {{display:none;}}   /* so the log-in box is reachable without a long scroll */
+  div[data-testid="stPopoverBody"] {{background:#110e22 !important;}}
+
+  /* number cards two per row */
+  [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) {{flex-wrap:wrap !important; gap:.5rem !important;}}
+  [data-testid="stHorizontalBlock"]:has([data-testid="stMetric"]) > [data-testid="stColumn"] {{
+    min-width:calc(50% - .3rem) !important; flex:1 1 calc(50% - .3rem) !important; width:auto !important;}}
+  [data-testid="stMetric"] {{padding:.6rem .7rem;}} [data-testid="stMetricValue"] {{font-size:1.2rem;}}
+  [data-testid="stMetricLabel"] p {{font-size:.76rem; white-space:normal;}}
+  [data-testid="stMetricDelta"] {{font-size:.72rem;}}
+
+  .ring {{width:128px; height:128px;}} .ring div {{width:100px; height:100px;}} .ring b {{font-size:1.9rem;}}
+  .news {{flex-direction:column; gap:.4rem;}} .news .chip {{align-self:flex-start;}}
+  .movers .head {{padding:.65rem .8rem;}} .mover {{padding:.6rem .7rem; gap:.5rem; grid-template-columns:26px 1fr auto;}}
+  .mover .name b {{white-space:normal; font-size:.86rem;}} .mover .move strong {{font-size:.98rem;}}
+  [data-testid="stButtonGroup"] {{flex-wrap:wrap;}}
+
+  /* chat: smaller button, window that fits the screen */
+  .st-key-chatfab {{bottom:14px; right:14px; width:50px !important;}}
+  .st-key-chatfab button {{width:50px; height:50px; background-size:32px; animation:none;}}
+  div[data-testid="stPopoverBody"] {{width:calc(100vw - 20px) !important; max-width:calc(100vw - 20px) !important;
+    max-height:82vh; overflow-y:auto;}}
+  div[data-testid="stPopoverBody"] [data-testid="stHorizontalBlock"] {{flex-wrap:nowrap !important; gap:.35rem;}}
+  div[data-testid="stPopoverBody"] [data-testid="stColumn"] {{min-width:0 !important;}}
+  div[data-testid="stPopoverBody"] button p {{font-size:.78rem; white-space:nowrap;}}
+  .footer {{margin-top:1.5rem; padding-bottom:4.5rem; font-size:.75rem;}}
+
+  /* lighter effects so phones scroll smoothly */
+  [data-testid="stAppViewContainer"]::before, [data-testid="stAppViewContainer"]::after {{animation:none;}}
+  .card, .panel, .news, .verdict, .plan div, [data-testid="stMetric"], [class*="st-key-glass"] {{
+    backdrop-filter:none !important; -webkit-backdrop-filter:none !important;}}
+  .card, .panel, .news, .plan, .step, [data-testid="stPlotlyChart"], [data-testid="stDataFrame"] {{
+    animation:none !important;}}
+}}
 </style>
 """
+
+
+def is_phone():
+    """True when the page is opened from a phone (judged by the browser's own description)."""
+    try:
+        return "Mobi" in (st.context.headers.get("User-Agent") or "")
+    except Exception:
+        return False
+
+
+def columns_for_phone(*names):
+    """On phones show only these table columns, so tables fit without sideways scrolling."""
+    return list(names) if is_phone() else None
+
+
+def chart(fig):
+    """Draw a chart that suits the screen. On phones it is shorter and finger-scrolling never zooms it."""
+    style_fig(fig)
+    if is_phone():
+        fig.update_layout(height=min(fig.layout.height or 300, 320), dragmode=False, font=dict(size=10),
+                          legend=dict(y=1.2, font=dict(size=10)))
+        fig.update_xaxes(fixedrange=True, nticks=5)
+        fig.update_yaxes(fixedrange=True)
+        st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
+    else:
+        st.plotly_chart(fig, width="stretch")
 
 
 def inject():

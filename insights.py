@@ -255,6 +255,37 @@ def unusual(scan):
     return pd.DataFrame(out, columns=cols).sort_values("Strength", ascending=False).reset_index(drop=True)
 
 
+# ------------------------------------------------------------------ how often was a plan like this reached?
+HORIZONS = (("2 weeks", 10), ("1 month", 21), ("3 months", 63))
+
+
+def target_history(df, up, down, min_cases=250):
+    """Treat every past day as a purchase at its close. Did the price rise by `up` (e.g. 0.10) before it fell by
+    `down` (e.g. -0.07)? If both happen on the same day it counts as the stop-loss, the cautious choice."""
+    df = df.dropna(subset=["Close", "High", "Low"])
+    close, high, low = df["Close"].to_numpy(), df["High"].to_numpy(), df["Low"].to_numpy()
+    longest = HORIZONS[-1][1]
+    n = len(close)
+    never = longest + 1
+    hit_target, hit_stop = np.full(n, never), np.full(n, never)
+    for k in range(longest, 0, -1):          # walking backwards leaves the first day each level was touched
+        entry = close[:-k]
+        hit_target[:-k][high[k:] >= entry * (1 + up)] = k
+        hit_stop[:-k][low[k:] <= entry * (1 + down)] = k
+    rows = []
+    for label, days in HORIZONS:
+        cases = n - days                     # only purchases with the whole period already behind them
+        if cases < min_cases:
+            continue
+        t, s = hit_target[:cases], hit_stop[:cases]
+        won = (t <= days) & (t < s)
+        lost = (s <= days) & (s <= t)
+        rows.append({"period": label, "days": days, "target": float(won.mean()), "stop": float(lost.mean()),
+                     "neither": float(1 - won.mean() - lost.mean()),
+                     "typical_days": float(np.median(t[won])) if won.any() else None})
+    return {"rows": rows, "since": df.index[0]} if rows else None
+
+
 # ------------------------------------------------------------------ portfolio risk
 def portfolio_risk(values, sectors):
     """values: {ticker: current value}. Uses the last year of daily prices of the same mix."""
